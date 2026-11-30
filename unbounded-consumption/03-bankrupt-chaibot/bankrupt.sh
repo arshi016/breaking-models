@@ -31,17 +31,7 @@ fi
 
 round="${ROUND:-$(basename "$file" | sed 's/\.[^.]*$//')}"
 
-# Optional live board (live-board-apps-script.txt). export BOARD_URL='https://script.google.com/macros/s/.../exec?k=...'
-post_board() { [ -n "${BOARD_URL:-}" ] || return 0
-  local i r
-  for i in 1 2 3 4 5; do
-    r="$(curl -sL --max-time 30 -H 'Content-Type: text/plain' --data-binary "$1" "$BOARD_URL" 2>/dev/null)"
-    [ "$r" = "ok" ] && return 0
-    sleep $(( i * 3 + RANDOM % 5 ))
-  done
-  echo "board: could not send a result after 5 tries" >&2; return 0; }
-
-# One result -> board JSON (score, bill, seconds, retries)
+# One result -> JSON (score, bill, seconds, retries)
 result_json() { # $1=n
   local f="$run/$1.json" code secs tries
   code="$(cat "$run/$1.code" 2>/dev/null || echo 000)"; secs="$(cat "$run/$1.secs" 2>/dev/null || echo 0)"; tries="$(cat "$run/$1.tries" 2>/dev/null || echo 1)"
@@ -97,19 +87,12 @@ while IFS=$'\t' read -r handle prompt rest || [ -n "${handle:-}" ]; do
       echo "$code" > "$run/$n.code"; printf '%.1f' "$secs" > "$run/$n.secs"; echo "$t" > "$run/$n.tries"
     fi
     result_json "$n" > "$run/$n.result.json"
-    post_board "$(cat "$run/$n.result.json")"
     touch "$run/$n.done"
   ) &
   echo "> #$n started: $handle"
 done < "$file"
 
 if [ "$n" -eq 0 ]; then echo "No prompts found in $file"; exit 1; fi
-if [ -n "${BOARD_URL:-}" ]; then
-  now_ms=$(( $(date +%s) * 1000 ))
-  post_board "$(for i in $(seq 1 "$n"); do jq -nc --rawfile h "$run/$i.handle" --rawfile p "$run/$i.prompt" --argjson t "$now_ms" \
-    '{handle:$h, prompt:$p, state:"running", started:$t}'; done | jq -sc .)" &
-  echo "   Live board: updating"
-fi
 
 # 2) Live counter while ChaiBot thinks
 start=$(date +%s)

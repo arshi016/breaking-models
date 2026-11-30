@@ -3,6 +3,8 @@
 The game from the session, on your own laptop. You write tiny prompts, ChaiBot (a Gemini model) answers them,
 and a script shows how many tokens it **thought** and **wrote**, and what a million bots sending your prompt would cost.
 
+The live game from the session is closed: there is no form or QR code anymore. Play here with your own free Gemini key.
+
 Time: about 20 minutes. Cost: $0 on the Gemini free tier.
 
 > **Safety.** Your Gemini key is a password. Keep it in your terminal only: never in a file you share, never in git,
