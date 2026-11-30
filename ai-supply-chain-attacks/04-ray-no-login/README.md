@@ -15,7 +15,7 @@ ray start --head --node-ip-address 127.0.0.1 --dashboard-host 127.0.0.1 --disabl
 #   --address http://127.0.0.1:8265   where the Jobs API is
 #   -- whoami                         the command to run ("which user am I?")
 ray job submit --address http://127.0.0.1:8265 -- whoami
-# last lines:  warmearthling
+# last lines:  your-username
 #              Job 'raysubmit_...' succeeded
 
 # Same thing with no Ray client. Just a web request.
@@ -27,7 +27,7 @@ curl -X POST http://127.0.0.1:8265/api/jobs/ -d '{"entrypoint": "whoami"}'
 
 # Read what the job printed. Use the job id from the line above.
 curl http://127.0.0.1:8265/api/jobs/raysubmit_vF9M4Fz5KUGbAMv8/logs
-# {"logs": "... warmearthling\n"}
+# {"logs": "... your-username\n"}
 
 # Shut Ray down
 ray stop
