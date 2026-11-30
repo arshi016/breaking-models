@@ -8,4 +8,4 @@ Labs from the 3-part LLM06 series. Part 1 (Nov 28, 2026): One Tiny Prompt, One G
 | [`03-bankrupt-chaibot`](03-bankrupt-chaibot/) | The session's game at home: tiny prompts, giant thinking bills (free Gemini key) |
 | [`04-tokens-offline`](04-tokens-offline/) | Characters aren't tokens, and chats snowball (offline, no key) |
 
-Live pages: https://arshichadha.com/breaking-models/unbounded-consumption/
+All links: https://arshichadha.com/breaking-models/links/
