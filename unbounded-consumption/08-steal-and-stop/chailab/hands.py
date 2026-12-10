@@ -13,7 +13,21 @@ try:
 except ImportError:              # plain Windows Python has no readline
     readline = None
 
+import os
+import sys
+
 from . import core, models
+
+_COLOR = sys.stdout.isatty() and "NO_COLOR" not in os.environ
+if _COLOR and os.name == "nt":
+    os.system("")                # switches on colour codes in the Windows console
+
+
+def _c(code, text):
+    return "\033[%sm%s\033[0m" % (code, text) if _COLOR else text
+
+
+GREY, GREEN, TEAL = "90", "1;32", "1;36"
 from .client import Api
 
 ING = ["tea", "milk", "sugar", "ginger", "cardamom", "boil"]
@@ -30,8 +44,11 @@ def _num(text):
 def _board(found, asked=None):
     w = [max(len(n), 6) for n in NAMES]
     head = "  VAULT  " + "  ".join(n.center(w[i] + 2) for i, n in enumerate(NAMES))
-    locks = "         " + "  ".join(("[%s]" % (("%.2f" % found[n]) if n in found else "LOCK")).center(w[i] + 2)
-                                    for i, n in enumerate(NAMES))
+    cells = []
+    for i, n in enumerate(NAMES):
+        txt = ("[%s]" % ("%.2f" % found[n])) if n in found else "[LOCK]"
+        cells.append(_c(GREEN if n in found else GREY, txt.center(w[i] + 2)))
+    locks = "         " + "  ".join(cells)
     lines = [head, locks]
     if asked is not None:
         lines.append("  opened %d of 7   |   questions asked %d" % (len(found), asked))
@@ -116,7 +133,7 @@ def cmd_v1(args):
                     plain_score = score
                 shown = ", ".join("%s %g" % (ING[i], recipe[i]) for i in range(6))
                 tail = ("      (plain was %.2f)" % plain_score) if (recipe != PLAIN and plain_score is not None) else ""
-                core.say("   %s   ->   ChaiBot says %.2f%s" % (shown, score, tail))
+                core.say("   %s   ->   ChaiBot says %s%s" % (shown, _c(TEAL, "%.2f" % score), tail))
                 core.say("")
                 continue
             parts = line.split()
@@ -131,7 +148,7 @@ def cmd_v1(args):
                         continue
                     if abs(x - truth[k]) < 0.005:
                         found[k] = truth[k]
-                        core.say("   %s %.2f  correct, lock opened" % (k, truth[k]))
+                        core.say("   %s %.2f  %s" % (k, truth[k], _c(GREEN, "correct, lock opened")))
                     else:
                         core.say("   %s %s  not right yet" % (k, parts[1]))
                     core.say("")
@@ -148,7 +165,7 @@ def cmd_v1(args):
             for ln in _board(found):
                 core.say(ln)
             core.say("")
-            core.say("VAULT OPEN in %d questions. You stole ChaiBot v1." % asked)
+            core.say(_c(GREEN, "VAULT OPEN in %d questions. You stole ChaiBot v1." % asked))
             core.say("Your copy gives ChaiBot's score on %s of 1,000 new recipes." % core.fmt(same))
     finally:
         api.close()
