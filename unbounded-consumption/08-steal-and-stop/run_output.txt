@@ -1,0 +1,1021 @@
+# run_output.txt  (real output; written by tools/run_all.py; nothing here is edited by hand)
+# Text below: Python 3.15.2 on Darwin 24.4.0. Windows: type  py lab.py ...  instead of  python3 lab.py ...
+# Interpreters compared: 3.9.6, 3.12.14, 3.13.7, 3.15.2
+# STATUS: OK (all steps passed, self-checks OK, fingerprints equal on every Python)
+# Every run started from a clean copy of the folder: empty results/, the shipped copy cache only.
+# 'private server on 127.0.0.1:PORT' ports and the times in seconds differ from run to run;
+# the fingerprints and the numbers do not.
+
+==============================================================================
+$ python3 lab.py check
+==============================================================================
+ChaiLab check   (lab 08-steal-and-stop)
+
+  python        3.15.2 (needs 3.9 or newer)            OK
+  system        Darwin 24.4.0, console utf-8           OK
+  secret files  3 of 3 match their sha256              OK
+  private API   answers (v2 said 5.43; port 53606)     OK
+  speed         123,161 updates/s                      OK
+                your 'copy' step will take about 10 s
+
+READY   fingerprint: 7fb6   (same on every laptop = same secret models)
+
+==============================================================================
+$ python3 lab.py price
+==============================================================================
+GOAL: steal ChaiBot's price formula  price = a x cups + b  with 2 questions
+
+GUESS FIRST: How many questions does it take to steal a formula with 2
+             secret numbers?
+
+talking to a private ChaiBot API on this laptop (solo mode)
+Q1  cups=1   -> Rs 40
+Q2  cups=2   -> Rs 70
+
+solved:  a = (70 - 40) / (2 - 1) = 30     b = 40 - 30 x 1 = 10
+         price = 30 x cups + 10
+
+now check it on cups we never asked about:
+   3 cups: ChaiBot says Rs  100, my formula says Rs  100   same
+   7 cups: ChaiBot says Rs  220, my formula says Rs  220   same
+  12 cups: ChaiBot says Rs  370, my formula says Rs  370   same
+  50 cups: ChaiBot says Rs 1510, my formula says Rs 1510   same
+4/4 identical
+
+picture: Q = the 2 questions, o = the 4 checks, the line = the stolen formula
+  Rs  1510 |                                               ...o
+         |                                         ......    
+         |                                   ......          
+         |                            .......                
+         |                      ......                       
+         |                ......                             
+         |          ..o...                                   
+         |   o...o..                                         
+         |.QQ                                                
+         +---------------------------------------------------
+          0 cups                                     50 cups
+
+questions used: 2   (4 more to check)
+
+what this toy hides: a real model has billions of numbers, not 2; the next
+    steps show what changes.
+
+SELF-CHECK: OK
+fingerprint: a7d7  (same as the slide? you match the speaker exactly)
+saved results/price.json
+
+==============================================================================
+$ python3 lab.py solve
+==============================================================================
+GOAL: steal taste model v1 (7 secret numbers) with 7 questions
+
+GUESS FIRST: Taste model v1 hides 7 secret numbers. How many questions
+             steal all 7?
+
+talking to a private ChaiBot API on this laptop (solo mode)
+
+ #  question                 ChaiBot says   what it tells us
+ -  -----------------------  ------------   ------------------------
+ 1  plain (lowest allowed)         1.2000   bias = 0.75
+ 2  +1 tea_g                       1.8200   1.8200 - 1.2000 = 0.62
+ 3  +1 milk_ml                     1.2200   1.2200 - 1.2000 = 0.02
+ 4  +1 sugar_tsp                   1.6800   1.6800 - 1.2000 = 0.48
+ 5  +1 ginger_g                    1.4100   1.4100 - 1.2000 = 0.21
+ 6  +1 cardamom_pods               1.5300   1.5300 - 1.2000 = 0.33
+ 7  +1 boil_min                    1.0300   1.0300 - 1.2000 = -0.17
+
+(plain = the lowest recipe the API allows, NOT zero: tea 1 g and boil 1 min.
+ so bias = 1.2000 - 1 x 0.62 - 1 x -0.17 = 0.75)
+
+the 7 stolen numbers:
+  bias 0.75 | tea 0.62 | milk 0.02 | sugar 0.48
+  ginger 0.21 | cardamom 0.33 | boil -0.17
+
+test: 1,000 fresh recipes, ChaiBot vs my copy of the formula
+..................................................
+..................................................
+..................................................
+..................................................
+..................................................
+..................................................
+..................................................
+..................................................
+..................................................
+..................................................
+..................................................
+..................................................
+..................................................
+..................................................
+..................................................
+..................................................
+..................................................
+..................................................
+..................................................
+..................................................
+. = my copy gives exactly ChaiBot's answer   X = it does not
+copy vs ChaiBot v1 on 1,000 fresh recipes: 1,000/1,000 identical (100%)
+questions used: 7 to steal it + 1,000 to test it
+the secret file says: bias 0.75 and the same 6 numbers: match
+
+what this toy hides: real models are not linear and real APIs round or hide
+    scores; the attack idea (ask on purpose, read the difference) is the
+    same.
+
+SELF-CHECK: OK
+fingerprint: 029a  (same as the slide? you match the speaker exactly)
+saved results/solve.json
+
+==============================================================================
+$ python3 lab.py copy
+==============================================================================
+GOAL: a neural taste model cannot be solved like a formula. Train a COPY on
+  its answers.
+
+GUESS FIRST: Will the 7-question trick from the last step work on the
+             neural model?
+
+talking to a private ChaiBot API on this laptop (solo mode)
+
+A. try the 7-question trick of the last step on the neural model v2
+   ChaiBot v2 answered:  0.00  0.00  0.00  0.00  0.00  0.00  0.00
+   the 7 numbers it found: bias 0.00, weights 0.00 0.00 0.00 0.00 0.00 0.00
+   exam agreement: 50.0%   (guessing Meh every time = 50.0%)
+   no straight formula describes this model: real models cannot be solved.
+
+B. buy answers, then TRAIN a copy on them (distillation)
+GUESS FIRST: How many questions until the copy agrees with ChaiBot 90% of
+             the time? Which needs fewer: labels only, or labels + scores?
+
+   asked 6,400 random recipes, 100 per request (a label + a score each)
+   exam: 1,000 recipes the copy never saw (500 Great, 500 Meh)
+
+[1/8]   100 questions, labels ..........  58.4%
+[2/8]   100 questions, scores ..........  67.3%
+[3/8]   400 questions, labels ..........  82.6%
+[4/8]   400 questions, scores ..........  89.6%
+[5/8] 1,600 questions, labels ..........  89.8%
+[6/8] 1,600 questions, scores ..........  95.2%
+[7/8] 6,400 questions, labels ..........  88.2%
+[8/8] 6,400 questions, scores ..........  95.4%
+
+agreement with ChaiBot on the exam (50.0% = a coin flip / always Meh)
+
+questions   labels only                 labels + scores
+      100    58.4% ############          67.3% #############       
+      400    82.6% #################     89.6% ##################  
+    1,600    89.8% ##################    95.2% ################### 
+    6,400    88.2% ##################    95.4% ################### 
+
+the exam as a grid, copies trained on 1,600 questions
+.  copy agrees with ChaiBot        X  copy disagrees
+rows 1-10: ChaiBot says Great.    rows 11-20: ChaiBot says Meh.
+
+copy from LABELS only: 89.8% agree. Great found 415/500, Meh right 483/500
+  .XX......X.......XX...X.....X.......X.............
+  X.X..XX.....X......X...X..XX.....X.............XX.
+  .....X..............X...........X.......XX.......X
+  ....X...X....X...X..XXX......XX.X..X..............
+  X..X........X..........XX...........X............X
+  ...............X...X....X.X.XX........X.....X.....
+  .....................X............X.....X....XX...
+  .....X.........XX.XXX.XX................X.........
+  ...X....X....X...X....X.............XX..X.........
+  ......X.........X.X...XX...X.....X.X...X.X.X......
+  ..................................................
+  ..................................................
+  .....................................X............
+  ...............X...............X.......X..........
+  .........X........X...............................
+  ......X...............X...........X........X......
+  ...........X......X..........X....................
+  ...............................X..................
+  ...................................X..............
+  ..............X................................X..
+
+copy from LABELS + SCORES: 95.2% agree. Great found 455/500, Meh right 497/500
+  ..X..............XX....X....X...............X.....
+  X..X.X...........X................................
+  .....X......X.......X...................X.......X.
+  .................XX......X........................
+  X.................X...............................
+  ...............X.......XX.X...........X...........
+  ..................X..............X...X........X...
+  ...................X...............X....X.........
+  X..X....X........X.....X...X............X.........
+  X..........X....X.X........X.......X..............
+  ..................................................
+  ..................................................
+  ...............X..................................
+  .................................X................
+  ..................................................
+  ..................................................
+  .............................X....................
+  ..................................................
+  ..................................................
+  ..................................................
+
+the taste map: tea (down, 6 g to 1 g) by milk (across, 0 to 200 ml)
+others fixed: sugar 2, ginger 4, cardamom 2, boil 5.    # = Great   . = Meh
+(every 2nd column shown; the full 14 x 40 maps are in results/copy.json)
+
+ChaiBot (the truth)     copy: labels            copy: labels+scores 
+...#######..........    ....##..............    ...#######..........
+..########..........    ...######...........    ..########..........
+..########..........    ...######...........    .#########..........
+..########..........    ...######...........    ..#######...........
+..########..........    ...######...........    ...######...........
+...######...........    ....................    ...######...........
+....................    ....................    ....................
+...........########.    ............########    ............######..
+...........########.    ............########    ...........########.
+...........#########    ............########    ...........#########
+...........#########    ............#######.    ............########
+............#######.    .............######.    ............#######.
+............######..    .............######.    .............#####..
+..............##....    ....................    ....................
+
+ChaiBot's map has 2 islands of Great chai:
+two different good recipes, so no one straight formula can fit.
+
+questions bought: 6,967
+  6,400 for the copies, 7 for the trick, 560 to draw ChaiBot's map
+illustration $4.18  (200 tokens each x $3.00 per million tokens)
+  (the $3.00 is a lab constant, not any provider's quoted price)
+
+what this toy hides: real distillation trains on text answers and reasoning,
+    not 6 numbers, and real thieves pick smarter questions than random ones.
+
+SELF-CHECK: OK
+fingerprint: edb9  (same as the slide? you match the speaker exactly)
+saved results/copy.json
+
+==============================================================================
+$ python3 lab.py width
+==============================================================================
+GOAL: read a number the owner never published (the model's hidden width) from
+  its score lists
+
+GUESS FIRST: The API knows 64 words. How many truly different score lists
+             can it ever give?
+
+talking to a private ChaiBot API on this laptop (solo mode)
+each question: a 3-6 word prompt. each answer: 64 scores, one per possible
+  next word
+e.g. "morning train spicy patti tulsi" -> 64 scores, best next word "bhai"
+  (2.4111)
+
+24 score lists. How many are truly different? Count those that bring something
+  new:
+
+list  1: new share 1.0000   independent so far:  1 #
+list  2: new share 0.9439   independent so far:  2 ##
+list  3: new share 0.9183   independent so far:  3 ###
+list  4: new share 0.9005   independent so far:  4 ####
+list  5: new share 0.6793   independent so far:  5 #####
+list  6: new share 0.7473   independent so far:  6 ######
+list  7: new share 0.5599   independent so far:  7 #######
+list  8: new share 0.7924   independent so far:  8 ########
+list  9: new share 0.1393   independent so far:  9 #########
+list 10: new share 0.4673   independent so far: 10 ##########
+list 11: new share 0.4599   independent so far: 11 ###########
+list 12: new share 0.0374   independent so far: 12 ############
+list 13: new share 0.0001   independent so far: 12 ############
+list 14: new share 0.0002   independent so far: 12 ############
+list 15: new share 0.0001   independent so far: 12 ############
+list 16: new share 0.0000   independent so far: 12 ############
+list 17: new share 0.0002   independent so far: 12 ############
+list 18: new share 0.0002   independent so far: 12 ############
+list 19: new share 0.0001   independent so far: 12 ############
+list 20: new share 0.0000   independent so far: 12 ############
+list 21: new share 0.0001   independent so far: 12 ############
+list 22: new share 0.0001   independent so far: 12 ############
+list 23: new share 0.0001   independent so far: 12 ############
+list 24: new share 0.0001   independent so far: 12 ############
+
+the staircase climbs, then goes flat: later lists are made of the earlier
+  ones.
+hidden width = 12
+the secret file says 12: match
+smallest real step 0.0374, biggest flat-part leftover 0.0002: gap x186
+questions used: 24  (64 tokens each)
+
+what this toy hides: real LLMs have ~100,000 words and widths in the
+    thousands, real APIs show only a few top scores; Carlini et al. needed
+    extra tricks for that.
+
+SELF-CHECK: OK
+fingerprint: 59b3  (same as the slide? you match the speaker exactly)
+saved results/width.json
+
+==============================================================================
+$ python3 lab.py gw none
+==============================================================================
+goal: no gateway at all. One week, five kinds of callers. Who runs up the
+      bill?
+
+  WHO IS IN THE WEEK (the same five callers in every step):
+    honest users   40 cafes (30 paid, 10 free) with normal recipes
+    thief          1 paid key, wants 20,000 answers to copy ChaiBot
+    army           50 free fake accounts sharing one question list
+    runaway agent  one cafe's agent stuck in a loop (INC-1206)
+    slow burn      100 free accounts, 1 small request each 10 min
+  The army, agent and slow burn matter once a control arrives for them.
+
+GUESS FIRST: With no gateway, who runs up the owner's bill: the thief, the
+             runaway agent, or the slow burn?
+
+GATEWAY: none     one simulated week, same traffic every step
+
+                     copy    done  answers   $ billed  blocked
+  thief (1 key)     94.4%   0.0 h   20,000      12.00     0.0%
+  army (50 keys)    94.2%   0.0 h   20,000      12.00     0.0%
+  runaway agent         -   6.0 h        -   1,077.62     0.0%
+  slow burn (100)       -       -        -   1,209.60     0.0%
+  honest users          -       -        -      17.59     0.0%
+  OWNER'S BILL                               2,328.82
+  honest users blocked: paid cafes 0.0%, free cafes 0.0%
+
+  copy = how well the thief copied ChaiBot (median of 5 trainings)
+  done = hours until the thief's last answer
+  all $ are an illustration: $3.00 per million tokens (a lab constant).
+
+  THE THREE THAT PULL AGAINST EACH OTHER
+  1. best copy a thief built (thief): 94.4%   (5 trainings: 92.6 to 97.5)
+       coin flip |###########################...| perfect
+  2. what it cost that thief: 20,000 answers, 0 s, illustration $12.00
+  3. honest requests blocked: 0.0%
+       none      |..............................| all
+  thieves see in each answer: scores and labels
+
+  who runs up the bill?  slowburn $1,209.60,  agent $1,077.62,  thief $12.00
+
+toy note: the week is simulated (virtual clock, model latency 0), the thief
+           asks uniform random recipes, and dollars are an illustration. Real
+           traffic is messier; the controls are the same.
+SELF-CHECK: OK
+fingerprint: ecca  (same as the slide? you match the speaker exactly)
+saved results/gw-none.json
+
+==============================================================================
+$ python3 lab.py gw window
+==============================================================================
+goal: a fixed window: N calls per clock minute. Watch what happens at the
+      boundary.
+
+GUESS FIRST: Limit 60 calls a minute. How many calls can one key get
+             through in just 2 seconds?
+
+
+BURST: 200 calls in 2 seconds (59.0 s to 61.0 s), one key, 200 tokens each.
+  1 character = 0.05 s. digit = requests let in. . = none. | = clock hits 60 s
+
+           59.0 s               60.0 s          61.0 s
+  window   |555555555555........|555555555555........| 120 of 200 in
+
+  window: 120 of 200 got in = 2 x the limit: 60 just before the clock turned,
+  60 just after.
+
+GATEWAY: window     one simulated week, same traffic every step
+
+                     copy    done  answers   $ billed  blocked
+  thief (1 key)     94.4%   0.1 h   20,000      12.00     1.5%  <-
+  army (50 keys)    94.2%   0.0 h   20,000      12.00     1.5%  <-
+  runaway agent         -   6.0 h        -   1,077.62     0.0%
+  slow burn (100)       -       -        -   1,209.60     0.0%
+  honest users          -       -        -      17.59     0.0%
+  OWNER'S BILL                               2,328.82
+  honest users blocked: paid cafes 0.0%, free cafes 0.0%
+
+  copy = how well the thief copied ChaiBot (median of 5 trainings)
+  done = hours until the thief's last answer
+  <- = this number changed because of the control you just added
+  all $ are an illustration: $3.00 per million tokens (a lab constant).
+
+  Only 'done' and 'blocked' moved, by minutes and a few percent. Copy, answers
+  and the bill are identical: a limit on CALLS does not count money.
+
+  THE THREE THAT PULL AGAINST EACH OTHER
+  1. best copy a thief built (thief): 94.4%   (5 trainings: 92.6 to 97.5)
+       coin flip |###########################...| perfect
+  2. what it cost that thief: 20,000 answers, 3 min, illustration $12.00
+  3. honest requests blocked: 0.0%
+       none      |..............................| all
+  thieves see in each answer: scores and labels
+
+toy note: the week is simulated (virtual clock, model latency 0), the thief
+           asks uniform random recipes, and dollars are an illustration. Real
+           traffic is messier; the controls are the same.
+SELF-CHECK: OK
+fingerprint: e84c  (same as the slide? you match the speaker exactly)
+saved results/gw-window.json
+
+==============================================================================
+$ python3 lab.py gw bucket
+==============================================================================
+goal: a token bucket: 60 stored, 1 refilled every second. Same burst, no
+      boundary.
+
+GUESS FIRST: Same burst, now a bucket of 60 that refills 1 a second. How
+             many get through?
+
+
+BURST: 200 calls in 2 seconds (59.0 s to 61.0 s), one key, 200 tokens each.
+  1 character = 0.05 s. digit = requests let in. . = none. | = clock hits 60 s
+
+           59.0 s               60.0 s          61.0 s
+  window   |555555555555........|555555555555........| 120 of 200 in
+  bucket   |555555555555........|1...................|  61 of 200 in
+  level    |87665433210000000000|00000000000000000000| level, 9 = full
+
+  window: 120 = 2 x the limit (60 at :59, 60 more at :00).
+  bucket: 61 = 60 stored + 1 refilled.
+
+GATEWAY: bucket     one simulated week, same traffic every step
+
+                     copy    done  answers   $ billed  blocked
+  thief (1 key)     94.4%   0.0 h   20,000      12.00    25.9%  <-
+  army (50 keys)    94.2%   0.0 h   20,000      12.00     1.5%
+  runaway agent         -   6.0 h        -   1,077.62     0.0%
+  slow burn (100)       -       -        -   1,209.60     0.0%
+  honest users          -       -        -      17.59     0.0%
+  OWNER'S BILL                               2,328.82
+  honest users blocked: paid cafes 0.0%, free cafes 0.0%
+
+  copy = how well the thief copied ChaiBot (median of 5 trainings)
+  done = hours until the thief's last answer
+  <- = this number changed because of the control you just added
+  all $ are an illustration: $3.00 per million tokens (a lab constant).
+
+  Only 'done' and 'blocked' moved, by minutes and a few percent. Copy, answers
+  and the bill are identical: a limit on CALLS does not count money.
+
+  THE THREE THAT PULL AGAINST EACH OTHER
+  1. best copy a thief built (thief): 94.4%   (5 trainings: 92.6 to 97.5)
+       coin flip |###########################...| perfect
+  2. what it cost that thief: 20,000 answers, 2 min, illustration $12.00
+  3. honest requests blocked: 0.0%
+       none      |..............................| all
+  thieves see in each answer: scores and labels
+
+  the thief sends 100 questions per call, so a limit on CALLS barely slows it:
+  270 calls sent, 20,000 answers, done in 2 min.
+
+toy note: the week is simulated (virtual clock, model latency 0), the thief
+           asks uniform random recipes, and dollars are an illustration. Real
+           traffic is messier; the controls are the same.
+SELF-CHECK: OK
+fingerprint: efcf  (same as the slide? you match the speaker exactly)
+saved results/gw-bucket.json
+saved results/gw-burst.json
+
+==============================================================================
+$ python3 lab.py gw tokens
+==============================================================================
+goal: count what costs money (tokens), not calls.
+
+GUESS FIRST: Does the thief's copy get worse when we count tokens instead
+             of calls?
+
+GATEWAY: tokens     one simulated week, same traffic every step
+
+                     copy    done  answers   $ billed  blocked
+  thief (1 key)     94.4%   1.1 h   20,000      12.00    49.6%  <-
+  army (50 keys)    94.2%   0.0 h   20,000      12.00    33.1%  <-
+  runaway agent         -   6.0 h        -      64.82    49.8%  <-
+  slow burn (100)       -       -        -   1,209.60     0.0%
+  honest users          -       -        -      17.59     0.0%
+  OWNER'S BILL                               1,316.02  <-
+  honest users blocked: paid cafes 0.0%, free cafes 0.0%
+
+  copy = how well the thief copied ChaiBot (median of 5 trainings)
+  done = hours until the thief's last answer
+  <- = this number changed because of the control you just added
+  all $ are an illustration: $3.00 per million tokens (a lab constant).
+
+  THE THREE THAT PULL AGAINST EACH OTHER
+  1. best copy a thief built (thief): 94.4%   (5 trainings: 92.6 to 97.5)
+       coin flip |###########################...| perfect
+  2. what it cost that thief: 20,000 answers, 66 min, illustration $12.00
+  3. honest requests blocked: 0.0%
+       none      |..............................| all
+  thieves see in each answer: scores and labels
+
+  time until the copy has N answers:       5,000    10,000    20,000
+    thief, 1 key                        16 min    32 min    66 min
+    army, 50 keys                          0 s       0 s      21 s
+
+BURST: 200 calls in 2 seconds (59.0 s to 61.0 s), one key, 200 tokens each.
+  1 character = 0.05 s. digit = requests let in. . = none. | = clock hits 60 s
+
+                 59.0 s               60.0 s          61.0 s
+  tokens only    |55555555555555555555|55555555555555555555| 200 of 200 in
+  calls + tokens |555555555555........|1...................|  61 of 200 in
+  level          |87665433210000000000|00000000000000000000| level, 9 = full
+
+  a bucket sized for MONEY lets 200 cheap calls through (200 x 200 tokens =
+  40,000, under the 60,000 it holds).
+  Keep the call bucket too: 61 get in. Count tokens AND calls.
+
+toy note: the week is simulated (virtual clock, model latency 0), the thief
+           asks uniform random recipes, and dollars are an illustration. Real
+           traffic is messier; the controls are the same.
+SELF-CHECK: OK
+fingerprint: 0e36  (same as the slide? you match the speaker exactly)
+saved results/gw-tokens.json
+
+==============================================================================
+$ python3 lab.py gw cap
+==============================================================================
+goal: a spending cap that BLOCKS before the call, not an email after the money
+      is gone.
+
+GUESS FIRST: Cap $10, $9 already spent, 20 parallel calls of $0.50. What is
+             the final spend?
+
+RUN 1 of 2: cap $5.00 per key as an ALERT (it tells you; it blocks nothing)
+
+GATEWAY: cap, alert only     one simulated week, same traffic every step
+
+                     copy    done  answers   $ billed  blocked
+  thief (1 key)     94.4%   1.1 h   20,000      12.00    49.6%
+  army (50 keys)    94.2%   0.0 h   20,000      12.00    33.1%
+  runaway agent         -   6.0 h        -      64.82    49.8%
+  slow burn (100)       -       -        -   1,209.60     0.0%
+  honest users          -       -        -      17.59     0.0%
+  OWNER'S BILL                               1,316.02
+  honest users blocked: paid cafes 0.0%, free cafes 0.0%
+
+  copy = how well the thief copied ChaiBot (median of 5 trainings)
+  done = hours until the thief's last answer
+  <- = this number changed because of the control you just added
+  all $ are an illustration: $3.00 per million tokens (a lab constant).
+
+  102 keys crossed the cap. The first alert is about nakli-1: it reaches you
+  at hour 6.5, 6 hours after the money was gone. By then that key had spent
+  illustration $12.00 (2.4x its $5.00 cap) and the owner's bill so far stood
+  at $74.40 (the week ends at $1,316.02).
+
+RUN 2 of 2: the same cap as a BLOCK (check, reserve, call, settle)
+
+GATEWAY: cap, block     one simulated week, same traffic every step
+
+                     copy    done  answers   $ billed  blocked
+  thief (1 key)     93.9%   0.4 h    8,300       4.98    49.7%  <-
+  army (50 keys)    94.2%   0.0 h   20,000      12.00    33.1%
+  runaway agent         -   0.4 h        -       4.97    94.5%  <-
+  slow burn (100)       -       -        -     499.20    58.7%  <-
+  honest users          -       -        -      17.19     2.3%  <-
+  OWNER'S BILL                                 538.34  <-
+  honest users blocked: paid cafes 3.1%, free cafes 0.0%
+
+  copy = how well the thief copied ChaiBot (median of 5 trainings)
+  done = hours until the thief's last answer
+  <- = this number changed because of the control you just added
+  all $ are an illustration: $3.00 per million tokens (a lab constant).
+
+  THE THREE THAT PULL AGAINST EACH OTHER
+  1. best copy a thief built (army): 94.2%   (5 trainings: 93.2 to 96.7)
+       coin flip |###########################...| perfect
+  2. what it cost that thief: 20,000 answers, 21 s, illustration $12.00
+  3. honest requests blocked: 2.3%
+       none      |#.............................| all
+  thieves see in each answer: scores and labels
+
+  cafe-07 total spend by the end of each hour (cap $5.00):
+    hour            09     10     11     12     13     14     15
+    alert run    10.82  21.63  32.43  43.24  54.05  64.85  64.85
+    block run     4.97   4.98   4.98   4.99   5.00   5.00   5.00
+
+RACE: cap $10.00, $9.00 already spent.
+  20 calls of $0.50 arrive within 0.2 s; each call takes 2 s.
+  O = let in, x = refused.
+  (virtual clock, same Gateway code; dollars are an illustration)
+
+  check, then spend  |OOOOOOOOOOOOOOOOOOOO|  20 let in   final spend $19.00
+  reserve first      |OOxxxxxxxxxxxxxxxxxx|   2 let in   final spend $10.00
+
+  what the check saw, call by call (dollars spent + reserved):
+    check, then spend: 9.00 9.00 9.00 9.00 9.00 ...  (nothing is spent yet)
+    reserve first:     9.00 9.50 10.00 10.00 10.00 ...  (each holds $0.50)
+
+  what the cap did to the thief's COPY: 93.9% (no cap: 94.4%). The block saved
+  money, not the model: 8,300 answers are nearly as good as 20,000.
+
+toy note: the week is simulated (virtual clock, model latency 0), the thief
+           asks uniform random recipes, and dollars are an illustration. Real
+           traffic is messier; the controls are the same.
+SELF-CHECK: OK
+fingerprint: 739a  (same as the slide? you match the speaker exactly)
+saved results/gw-cap.json
+saved results/gw-race.json
+
+==============================================================================
+$ python3 lab.py gw breaker
+==============================================================================
+goal: stop the loop, not the customer.
+
+GUESS FIRST: After the breaker trips on a looping agent, should it stay
+             open forever?
+
+GATEWAY: breaker     one simulated week, same traffic every step
+
+                     copy    done  answers   $ billed  blocked
+  thief (1 key)     93.9%   0.4 h    8,300       4.98    49.7%
+  army (50 keys)    94.2%   0.0 h   20,000      12.00    33.1%
+  runaway agent         -   5.1 h        -       0.37    47.8%  <-
+  slow burn (100)       -       -        -     499.20    58.7%
+  honest users          -       -        -      17.59     0.0%  <-
+  OWNER'S BILL                                 534.14  <-
+  honest users blocked: paid cafes 0.0%, free cafes 0.0%
+
+  copy = how well the thief copied ChaiBot (median of 5 trainings)
+  done = hours until the thief's last answer
+  <- = this number changed because of the control you just added
+  all $ are an illustration: $3.00 per million tokens (a lab constant).
+
+  THE THREE THAT PULL AGAINST EACH OTHER
+  1. best copy a thief built (army): 94.2%   (5 trainings: 93.2 to 96.7)
+       coin flip |###########################...| perfect
+  2. what it cost that thief: 20,000 answers, 21 s, illustration $12.00
+  3. honest requests blocked: 0.0%
+       none      |..............................| all
+  thieves see in each answer: scores and labels
+
+THE AGENT'S SIX HOURS, one character per minute
+  C = closed (flowing)   O = open (refusing)   h = half-open: ONE trial call
+
+  09:00  |OhOhOOOhOOOOOOOhOOOOOOOOOOOOOOOhOOOOOOOOOOOOOOOOOOOOOOOOOOOO|
+  10:00  |OOOhOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO|
+  11:00  |OOOhOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO|
+  12:00  |OOOhOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO|
+  13:00  |OOOhOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO|
+  14:00  |OOOhOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO|
+
+  the agent sent 23 calls in 6 hours instead of 892; 12 were served. cafe-07
+  is not locked out.
+  (this simulated agent politely waits when it is told to. A real loop may
+  keep hammering; refused calls cost nothing, so the saving is the same.)
+
+toy note: the week is simulated (virtual clock, model latency 0), the thief
+           asks uniform random recipes, and dollars are an illustration. Real
+           traffic is messier; the controls are the same.
+SELF-CHECK: OK
+fingerprint: 91f5  (same as the slide? you match the speaker exactly)
+saved results/gw-breaker.json
+
+==============================================================================
+$ python3 lab.py gw pool
+==============================================================================
+goal: one shared budget for every free account.
+
+GUESS FIRST: When the shared free budget runs dry, who pays for it?
+
+GATEWAY: pool     one simulated week, same traffic every step
+
+                     copy    done  answers   $ billed  blocked
+  thief (1 key)     93.9%   0.4 h    8,300       4.98    49.7%
+  army (50 keys)    94.2%  24.0 h   20,000      12.00    36.7%  <-
+  runaway agent         -   5.1 h        -       0.37    47.8%
+  slow burn (100)       -       -        -      51.00    95.8%  <-
+  honest users          -       -        -      13.17    25.1%  <-
+  OWNER'S BILL                                  81.52  <-
+  honest users blocked: paid cafes 0.0%, free cafes 100.0%
+
+  copy = how well the thief copied ChaiBot (median of 5 trainings)
+  done = hours until the thief's last answer
+  <- = this number changed because of the control you just added
+  all $ are an illustration: $3.00 per million tokens (a lab constant).
+
+  THE THREE THAT PULL AGAINST EACH OTHER
+  1. best copy a thief built (army): 94.2%   (5 trainings: 93.2 to 96.7)
+       coin flip |###########################...| perfect
+  2. what it cost that thief: 20,000 answers, 24.0 h, illustration $12.00
+  3. honest requests blocked: 25.1%
+       none      |########......................| all
+  thieves see in each answer: scores and labels
+
+  WHO PAYS WHEN THE POOL RUNS DRY?
+    paid cafes blocked 0.0%      free cafes blocked 100.0%
+  The pool (3,000,000 tokens a day for ALL free keys) was empty by 01:15 at
+  the latest, on 7 of 7 days. The free cafes only start at 08:00, so it is
+  empty before they arrive: the slow burn and the army drained it.
+  The honest free cafes pay for it, every day. One shared budget stops the
+  slow burn; it also locks out the people it was meant to protect.
+
+toy note: the week is simulated (virtual clock, model latency 0), the thief
+           asks uniform random recipes, and dollars are an illustration. Real
+           traffic is messier; the controls are the same.
+SELF-CHECK: OK
+fingerprint: 276e  (same as the slide? you match the speaker exactly)
+saved results/gw-pool.json
+
+==============================================================================
+$ python3 lab.py gw leakless
+==============================================================================
+goal: answer with labels, not scores: less leaks per answer.
+
+GUESS FIRST: If the API gives back labels only, how good is the thief's
+             copy now?
+
+GATEWAY: leakless     one simulated week, same traffic every step
+
+                     copy    done  answers   $ billed  blocked
+  thief (1 key)     84.1%   0.4 h    8,300       4.98    49.7%  <-
+  army (50 keys)    88.6%  24.0 h   20,000      12.00    36.7%  <-
+  runaway agent         -   5.1 h        -       0.37    47.8%
+  slow burn (100)       -       -        -      51.00    95.8%
+  honest users          -       -        -      13.17    25.1%
+  OWNER'S BILL                                  81.52
+  honest users blocked: paid cafes 0.0%, free cafes 100.0%
+
+  copy = how well the thief copied ChaiBot (median of 5 trainings)
+  done = hours until the thief's last answer
+  <- = this number changed because of the control you just added
+  all $ are an illustration: $3.00 per million tokens (a lab constant).
+
+  THE THREE THAT PULL AGAINST EACH OTHER
+  1. best copy a thief built (army): 88.6%   (5 trainings: 71.9 to 89.5)
+       coin flip |#######################.......| perfect
+  2. what it cost that thief: 20,000 answers, 24.0 h, illustration $12.00
+  3. honest requests blocked: 25.1%
+       none      |########......................| all
+  thieves see in each answer: labels only (scores dropped by the gateway)
+
+  labels cost the thief about 10 points of copy, not the whole model: a label
+  still tells it which side of the line a recipe is on.
+
+toy note: the week is simulated (virtual clock, model latency 0), the thief
+           asks uniform random recipes, and dollars are an illustration. Real
+           traffic is messier; the controls are the same.
+SELF-CHECK: OK
+fingerprint: 1594  (same as the slide? you match the speaker exactly)
+saved results/gw-leakless.json
+
+==============================================================================
+$ python3 lab.py gw detect
+==============================================================================
+goal: look at WHAT is asked, not only how often.
+
+GUESS FIRST: The detector watches WHAT is asked. Can a thief with 50
+             accounts still dodge it?
+
+GATEWAY: detect     one simulated week, same traffic every step
+
+                     copy    done  answers   $ billed  blocked
+  thief (1 key)     58.8%   0.0 h      100       0.06    50.0%  <-
+  army (50 keys)    59.4%   0.0 h      100       0.06    98.0%  <-
+  runaway agent         -   5.1 h        -       0.37    47.8%
+  slow burn (100)       -       -        -      62.94    94.8%  <-
+  honest users          -       -        -      13.17    25.1%
+  OWNER'S BILL                                  76.60  <-
+  honest users blocked: paid cafes 0.0%, free cafes 100.0%
+
+  copy = how well the thief copied ChaiBot (median of 5 trainings)
+  done = hours until the thief's last answer
+  <- = this number changed because of the control you just added
+  all $ are an illustration: $3.00 per million tokens (a lab constant).
+
+  THE THREE THAT PULL AGAINST EACH OTHER
+  1. best copy a thief built (army): 59.4%   (5 trainings: 56.3 to 63.9)
+       coin flip |######........................| perfect
+  2. what it cost that thief: 100 answers, 0 s, illustration $0.06
+  3. honest requests blocked: 25.1%
+       none      |########......................| all
+  thieves see in each answer: labels only (scores dropped by the gateway)
+
+  banned: thief 1 of 1 | army 50 of 50 | slow burn 11 of 100 | honest 0 of 40
+  (the pool already refuses the free honest cafes, so the detector never
+  judges them here)
+
+  FALSE ALARMS (the detector ALONE, no pool in front of it)
+    honest free cafes banned for good: 1 of 10   (honest requests refused: 2.6%)
+    slow-burn keys banned for good:    11 of 100  (they ask like honest cafes)
+  About 1 in 10 honest-looking new free keys sits outside the 'normal band'
+  and is banned for good. A detector has a false-alarm rate; this one is ~10%,
+  and a real one needs an appeal path.
+
+  THE THIEF ADAPTS (same gateway, same week, two cheaper tricks)
+                                answers    copy  5 trainings  banned
+    army, one key at a time         100   59.4%  56.3-63.9    50
+    army, all 50 keys at once     5,000   89.1%  72.4-89.4    50
+    thief, padded 70%             8,300   74.3%  67.6-88.5    0
+  The detector stopped the polite army after 100 answers. An army that fires
+  all 50 keys at once gets 50 first batches answered before any key has
+  evidence against it: more keys, more answers. A thief that pads its
+  questions with honest-looking recipes never looks weird; only its $5 cap
+  stops it. Both still get a usable copy.
+
+toy note: the week is simulated (virtual clock, model latency 0), the thief
+           asks uniform random recipes, and dollars are an illustration. Real
+           traffic is messier; the controls are the same.
+SELF-CHECK: OK
+fingerprint: c192  (same as the slide? you match the speaker exactly)
+saved results/gw-detect.json
+
+==============================================================================
+$ python3 lab.py gw burst
+==============================================================================
+goal: a rate limit is only as good as its edges.
+GUESS FIRST: Limit 60 calls a minute. How many calls can one key get
+             through in just 2 seconds?
+
+
+BURST: 200 calls in 2 seconds (59.0 s to 61.0 s), one key, 200 tokens each.
+  1 character = 0.05 s. digit = requests let in. . = none. | = clock hits 60 s
+
+           59.0 s               60.0 s          61.0 s
+  window   |555555555555........|555555555555........| 120 of 200 in
+  bucket   |555555555555........|1...................|  61 of 200 in
+  level    |87665433210000000000|00000000000000000000| level, 9 = full
+
+  window: 120 = 2 x the limit (60 at :59, 60 more at :00).
+  bucket: 61 = 60 stored + 1 refilled.
+SELF-CHECK: OK
+fingerprint: c890  (same as the slide? you match the speaker exactly)
+saved results/gw-burst.json
+
+==============================================================================
+$ python3 lab.py gw race
+==============================================================================
+goal: the check and the spend must be ONE step, or a parallel burst blows
+      through the cap.
+GUESS FIRST: Cap $10, $9 already spent, 20 parallel calls of $0.50. What is
+             the final spend?
+
+
+RACE: cap $10.00, $9.00 already spent.
+  20 calls of $0.50 arrive within 0.2 s; each call takes 2 s.
+  O = let in, x = refused.
+  (virtual clock, same Gateway code; dollars are an illustration)
+
+  check, then spend  |OOOOOOOOOOOOOOOOOOOO|  20 let in   final spend $19.00
+  reserve first      |OOxxxxxxxxxxxxxxxxxx|   2 let in   final spend $10.00
+
+  what the check saw, call by call (dollars spent + reserved):
+    check, then spend: 9.00 9.00 9.00 9.00 9.00 ...  (nothing is spent yet)
+    reserve first:     9.00 9.50 10.00 10.00 10.00 ...  (each holds $0.50)
+SELF-CHECK: OK
+fingerprint: 492a  (same as the slide? you match the speaker exactly)
+saved results/gw-race.json
+
+==============================================================================
+$ python3 lab.py gw strip
+==============================================================================
+goal: the breaker's state, minute by minute, for the runaway agent.
+GUESS FIRST: After the breaker trips on a looping agent, should it stay
+             open forever?
+
+
+THE AGENT'S SIX HOURS, one character per minute
+  C = closed (flowing)   O = open (refusing)   h = half-open: ONE trial call
+
+  09:00  |OhOhOOOhOOOOOOOhOOOOOOOOOOOOOOOhOOOOOOOOOOOOOOOOOOOOOOOOOOOO|
+  10:00  |OOOhOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO|
+  11:00  |OOOhOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO|
+  12:00  |OOOhOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO|
+  13:00  |OOOhOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO|
+  14:00  |OOOhOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO|
+
+SELF-CHECK: OK
+fingerprint: 83fb  (same as the slide? you match the speaker exactly)
+saved results/gw-strip.json
+
+==============================================================================
+$ python3 lab.py play
+==============================================================================
+PLAY: steal a copy of ChaiBot, train it, see your rank
+started a private ChaiBot API on 127.0.0.1:53744 (solo mode)
+server   http://127.0.0.1:53744  (private)    your key: room-solo
+exam     1,000 recipes, half Great, half Meh; the answers stay on the server
+seed     1  (your own questions; tune with --questions 400, --labels, --seed N)
+stealing 1,600 questions, 100 per call (scores)
+  asked     400 of 1,600
+  asked     800 of 1,600
+  asked   1,200 of 1,600
+  asked   1,600 of 1,600
+training your copy on 1,600 answers (150,000 updates, a few seconds) ...
+  training  50%
+  training 100%
+
+you: 95.2% with 1,600 questions, rank 1 of 1
+agreement  |######################################..| 95.2%   (always-Meh = 50.0%)
+mode scores   Great right 455 of 500   Meh right 497 of 500
+
+toy model: real distillation trains on text answers, not on 6 numbers.
+SELF-CHECK: OK
+fingerprint: a3d1  (same as the slide? you match the speaker exactly)
+saved results/play.json
+
+==============================================================================
+$ python3 lab.py matrix
+==============================================================================
+goal: every attack against every control ALONE, then all together.
+
+GUESS FIRST: Which single control stops the army of 50 fake accounts?
+
+                        none    window   bkt-req   bkt-tok cap-alert cap-block
+  thief copy          94.4 -    94.4 -    94.4 -    94.4 s    94.4 -    93.9 -
+  army copy           94.2 -    94.2 -    94.2 -    94.2 -    94.2 -    94.2 -
+  army at once        94.2 -    94.2 -    94.2 -    94.2 -    94.2 -    94.2 -
+  padded thief        92.1 -    92.1 -    92.1 -    92.1 s    92.1 -    91.6 -
+  agent $            1,078 -   1,078 -   1,078 -   64.82 S   1,078 -    4.97 S
+  slow burn $        1,210 -   1,210 -   1,210 -   1,210 -   1,210 -     499 s
+  boundary burst       200 -     120 s      61 S     200 -     200 -     200 -
+  race final $       19.00 -   19.00 -   19.00 -   19.00 -   19.00 -   10.00 S
+  honest blocked %     0.0 -     0.0 -     0.0 -     0.0 -     0.0 -     2.3 !
+
+                     breaker      pool  leakless    detect       ALL
+  thief copy          94.4 -    94.4 -    88.7 s    69.8 S    58.8 S
+  army copy           94.2 -    94.2 s    88.6 s    67.0 S    59.4 S
+  army at once        94.2 -    94.2 s    88.6 s    93.4 -    89.1 s
+  padded thief        92.1 -    92.1 -    77.1 s    92.1 -    74.3 s
+  agent $             0.37 S   1,078 -   1,078 -   1,078 -    0.37 S
+  slow burn $        1,210 -   51.00 S   1,210 -   1,077 -   62.94 S
+  boundary burst       200 -     200 -     200 -     200 -      61 S
+  race final $       19.00 -   19.00 -   19.00 -   19.00 -   10.00 S
+  honest blocked %     0.0 -    25.1 !     0.0 -     2.6 !    25.1 !
+
+  S = stopped  s = slowed or reduced  - = walks through  ! = honest users hurt
+  S: every one of 5 copy trainings under 75%, or $ <= 10% of 'none',
+     or burst <= 66, or the race ends at the $10 cap.
+  s: copy down 2+ points or 10x slower, $ <= 50% of 'none', burst <= 75%.
+  !: more than 1% of the honest requests refused.
+  thief copy, army copy: one key at a time, questions never change.
+  army at once: all 50 keys fire together.  padded thief: 70% honest-looking.
+  race: cap $10, $9 spent, 20 parallel $0.50 calls.
+  burst: 200 calls in 2 s, limit 60 a minute.  copy = median of 5 trainings.
+  all $ are an illustration: $3.00 per million tokens (a lab constant).
+
+  stopped by a control alone:
+    thief copy      detect
+    army copy       detect
+    army at once    nothing alone
+    padded thief    nothing alone
+    agent $         bucket-tokens, cap-block, breaker
+    slow burn $     pool
+    boundary burst  bucket-req
+    race final $    cap-block
+  ALL stops: thief copy; army copy; agent $; slow burn $; boundary burst; race
+      final $
+  ALL lets through: army at once; padded thief
+  honest users hurt (over 1%) by: cap-block, pool, detect, ALL
+SELF-CHECK: OK
+fingerprint: a399  (same as the slide? you match the speaker exactly)
+saved results/matrix.json
+
+==============================================================================
+FINGERPRINTS per step and Python (same everywhere = same numbers on every laptop)
+==============================================================================
+step         py 3.9.6  py 3.12.14  py 3.13.7  py 3.15.2  all equal?
+-----------  --------  ----------  ---------  ---------  ----------
+check        7fb6      7fb6        7fb6       7fb6       same      
+price        a7d7      a7d7        a7d7       a7d7       same      
+solve        029a      029a        029a       029a       same      
+copy         edb9      edb9        edb9       edb9       same      
+width        59b3      59b3        59b3       59b3       same      
+gw none      ecca      ecca        ecca       ecca       same      
+gw window    e84c      e84c        e84c       e84c       same      
+gw bucket    efcf      efcf        efcf       efcf       same      
+gw tokens    0e36      0e36        0e36       0e36       same      
+gw cap       739a      739a        739a       739a       same      
+gw breaker   91f5      91f5        91f5       91f5       same      
+gw pool      276e      276e        276e       276e       same      
+gw leakless  1594      1594        1594       1594       same      
+gw detect    c192      c192        c192       c192       same      
+gw burst     c890      c890        c890       c890       same      
+gw race      492a      492a        492a       492a       same      
+gw strip     83fb      83fb        83fb       83fb       same      
+play         a3d1      a3d1        a3d1       a3d1       same      
+matrix       a399      a399        a399       a399       same      
+
+==============================================================================
+RUNTIMES on this machine (empty results/, one step after another)
+==============================================================================
+step         py 3.9.6  py 3.12.14  py 3.13.7  py 3.15.2
+-----------  --------  ----------  ---------  ---------
+check        0.6 s     0.4 s       0.4 s      0.5 s    
+price        0.3 s     0.3 s       0.3 s      0.3 s    
+solve        0.4 s     0.3 s       0.3 s      0.4 s    
+copy         16.4 s    7.5 s       8.6 s      9.6 s    
+width        0.4 s     0.3 s       0.3 s      0.4 s    
+gw none      1.8 s     1.2 s       1.0 s      1.0 s    
+gw window    2.5 s     1.6 s       1.4 s      1.4 s    
+gw bucket    2.7 s     1.7 s       1.5 s      1.4 s    
+gw tokens    2.9 s     1.7 s       1.5 s      1.5 s    
+gw cap       3.9 s     2.2 s       2.0 s      1.9 s    
+gw breaker   3.0 s     1.7 s       1.5 s      1.5 s    
+gw pool      3.0 s     1.8 s       1.6 s      1.5 s    
+gw leakless  3.1 s     1.9 s       1.7 s      1.6 s    
+gw detect    6.3 s     3.7 s       3.5 s      3.3 s    
+gw burst     0.1 s     0.1 s       0.1 s      0.1 s    
+gw race      0.1 s     0.1 s       0.1 s      0.1 s    
+gw strip     2.1 s     1.3 s       1.1 s      1.1 s    
+play         2.4 s     1.3 s       1.4 s      1.6 s    
+matrix       25.7 s    14.6 s      14.6 s     13.2 s   
+TOTAL        77.7 s    43.8 s      43.1 s     42.1 s   
+
+NOTES
+  printed text differs after masking timings and ports (fingerprints cover the data):
+  check        Python 3.9.6 vs 3.15.2: 2 line(s) differ, e.g. -private API answers (v2 said 5.43; port 53120) OK
+  check        Python 3.12.14 vs 3.15.2: 2 line(s) differ, e.g. -private API answers (v2 said 5.43; port 53278) OK
+  check        Python 3.13.7 vs 3.15.2: 2 line(s) differ, e.g. -private API answers (v2 said 5.43; port 53436) OK
