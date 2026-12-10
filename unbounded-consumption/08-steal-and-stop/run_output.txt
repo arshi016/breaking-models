@@ -15,8 +15,6 @@ ChaiLab check   (lab 08-steal-and-stop)
   system        Darwin 24.4.0, console utf-8           OK
   secret files  3 of 3 match their sha256              OK
   private API   answers (v2 said 5.43; port 53606)     OK
-  speed         123,161 updates/s                      OK
-                your 'copy' step will take about 10 s
 
 READY   fingerprint: 7fb6   (same on every laptop = same secret models)
 

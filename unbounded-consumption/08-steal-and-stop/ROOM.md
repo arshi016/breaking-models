@@ -119,7 +119,7 @@ Every step ends with `SELF-CHECK: OK` and a 4-character `fingerprint`. Ask the r
 | Antivirus or firewall blocks the private server | add `--no-server` to any step (same code, no network, same numbers) |
 | `results/x.json` is open in an editor and a step cannot save it | it prints "could not save" and carries on; close the file |
 | A coder's `take()` never finishes | the lab gives up after 5 s and says so; they fix the loop and run again |
-| Laptop is slow (`check` says copy will take more than 45 s) | `python3 lab.py copy --quick` (three rows, 60,000 training updates: about 3x faster; its numbers and fingerprint differ on purpose) |
+| Laptop is slow (`copy` takes more than a minute) | `python3 lab.py copy --quick` (three rows, 60,000 training updates: about 3x faster; its numbers and fingerprint differ on purpose) |
 | Room server unreachable | the client falls back to solo after 3 s; carry on |
 | Your server crashes mid-game | Ctrl-C, run the same command again, say "round 2"; or skip the game |
 | Your own laptop fails | slides already show `run_output.txt`; attendees run theirs, you narrate |
