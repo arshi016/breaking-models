@@ -48,13 +48,12 @@ def cmd_v1(args):
     asked = 0
     found = {}
     core.say("ChaiBot v1:  score = start + tea x ? + milk x ? + sugar x ? + ginger x ? + cardamom x ? + boil x ?")
-    core.say("plain recipe: tea 1, boil 1, everything else 0")
     core.say("")
-    core.say("ask                 ask about the plain recipe")
-    core.say("ask tea=2           ask with one change")
-    core.say("tea=0.62            type a number you found")
-    core.say("quit                stop")
-    core.say("up arrow            repeat your last command, then edit it")
+    core.say("To ask ChaiBot, type one number:")
+    core.say("   0 = plain recipe (tea 1, boil 1, everything else 0)")
+    core.say("   1 = plain + 1 tea      2 = plain + 1 milk        3 = plain + 1 sugar")
+    core.say("   4 = plain + 1 ginger   5 = plain + 1 cardamom    6 = plain + 1 boil")
+    core.say("To answer, type a name and a number:   tea 0.62")
     core.say("")
     try:
         while len(found) < 7:
@@ -62,65 +61,41 @@ def cmd_v1(args):
                 core.say(ln)
             core.say("")
             try:
-                line = input("> ").strip().lower()
+                line = input("> ").strip().lower().replace("=", " ")
             except EOFError:
                 break
             if not line:
                 continue
             if line in ("quit", "exit", "q"):
                 break
-            if line == "ask" or line.startswith("ask "):
+            if line in ("0", "1", "2", "3", "4", "5", "6"):
+                n = int(line)
                 recipe = list(PLAIN)
-                bad = None
-                for part in line[3:].split():
-                    if "=" not in part:
-                        bad = "write it like  ask tea=2"
-                        break
-                    k, v = part.split("=", 1)
-                    if k not in ING:
-                        bad = "ingredients: %s" % ", ".join(ING)
-                        break
-                    try:
-                        x = _num(v)
-                    except ValueError:
-                        bad = "'%s' is not a number" % v
-                        break
-                    i = ING.index(k)
-                    if not (core.LOW[i] <= x <= core.HIGH[i]):
-                        bad = "%s must be between %g and %g" % (k, core.LOW[i], core.HIGH[i])
-                        break
-                    recipe[i] = x
-                if bad:
-                    core.say(bad)
-                    core.say("")
-                    continue
+                if n:
+                    recipe[n - 1] += 1
                 score = api.taste("v1", [recipe])["scores"][0]
                 asked += 1
-                core.say("   recipe: " + ", ".join("%s %g" % (ING[i], recipe[i]) for i in range(6)))
-                core.say("   ChaiBot says %.2f" % score)
+                what = "plain" if n == 0 else "plain + 1 %s" % ING[n - 1]
+                core.say("   %-22s ChaiBot says %.2f" % (what, score))
                 core.say("")
                 continue
-            if "=" in line:
-                k, v = line.split("=", 1)
-                k = k.strip()
-                if k not in NAMES:
-                    core.say("numbers: %s" % ", ".join(NAMES))
-                    core.say("")
-                    continue
+            parts = line.split()
+            if len(parts) == 2 and parts[0] in NAMES:
+                k = parts[0]
                 try:
-                    x = _num(v)
+                    x = _num(parts[1])
                 except ValueError:
-                    core.say("'%s' is not a number" % v)
+                    core.say("'%s' is not a number" % parts[1])
                     core.say("")
                     continue
                 if abs(x - truth[k]) < 0.005:
                     found[k] = truth[k]
-                    core.say("   %s = %.2f  correct" % (k, truth[k]))
+                    core.say("   %s %.2f  correct" % (k, truth[k]))
                 else:
-                    core.say("   %s = %s  not right yet" % (k, v.strip()))
+                    core.say("   %s %s  not right yet" % (k, parts[1]))
                 core.say("")
                 continue
-            core.say("type  ask,  ask tea=2,  tea=0.62  or  quit")
+            core.say("type a number 0-6 to ask, or a name and a number like  tea 0.62")
             core.say("")
         if len(found) == 7:
             rng = random.Random(1206)
