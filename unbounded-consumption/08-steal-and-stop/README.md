@@ -47,7 +47,9 @@ to 2x. Every step has `--help`.
 |---|---|---|---|---|
 | 0 | `python3 lab.py check` | `py lab.py check` | laptop ready? files, private server, speed | 0.6 / 0.5 |
 | 1 | `python3 lab.py price` | `py lab.py price` | steal `price = 30 x cups + 10` with 2 questions | 0.3 / 0.3 |
-| 2 | `python3 lab.py solve` | `py lab.py solve` | 7 questions steal all 7 secret numbers of a linear taste model | 0.4 / 0.3 |
+| 2 | `python3 lab.py ask` then `ask tea=2` ... | `py lab.py ask` | you ask ChaiBot v1 one recipe at a time and work out its 7 secret numbers by hand | 0.3 / 0.3 |
+| 2 | `python3 lab.py unlock start=... tea=... milk=... sugar=... ginger=... cardamom=... boil=...` | `py lab.py unlock ...` | test your 7 numbers against ChaiBot on 1,000 new recipes | 0.3 / 0.3 |
+| 2 | `python3 lab.py solve` | `py lab.py solve` | answer key: steals all 7 for you with 7 questions | 0.4 / 0.3 |
 | 3 | `python3 lab.py copy` | `py lab.py copy` | solving fails on the neural model; train 8 copies: 4 question counts x labels / scores | 16 / 9.6 |
 | 4 | `python3 lab.py width` | `py lab.py width` | tiny language model: 24 score lists, a staircase that stops at the hidden width | 0.4 / 0.4 |
 | 5 | `python3 lab.py gw none` | `py lab.py gw none` | one simulated week, no gateway: the scoreboard | 1.8 / 1.0 |

@@ -248,9 +248,6 @@ def _recover(answers):
 
 def cmd_solve(args):
     dec = args.decimals
-    _say("GOAL: steal taste model v1 (7 secret numbers) with 7 questions")
-    _say("")
-    core.guess("Taste model v1 hides 7 secret numbers. How many questions steal all 7?", args)
     api = _api(args)
     qs = _line_questions()
     changes = ["plain (lowest allowed)"] + ["+1 %s" % n for n in core.NAMES]
@@ -291,10 +288,6 @@ def cmd_solve(args):
         mine = _rounded(float("%.4f" % _linear(bias, w, r)), dec)     # LESSON: our copy uses the stolen numbers
         same.append("1" if abs(mine - _rounded(t, dec)) < 1e-12 else "0")
     identical = same.count("1")
-    for line in core.exam_grid("".join(same), cols=50, fancy=args.fancy):
-        _say(line)
-    sym = core.symbols(args.fancy)
-    _say("%s = my copy gives exactly ChaiBot's answer   %s = it does not" % (sym["yes"], sym["no"]))
     _say("copy vs ChaiBot v1 on 1,000 fresh recipes: %s/%s identical (%d%%)"
              % (core.fmt(identical), core.fmt(1000), identical // 10))
     _say("questions used: 7 to steal it + 1,000 to test it")
