@@ -20,6 +20,7 @@ ING = ["tea", "milk", "sugar", "ginger", "cardamom", "boil"]
 UNIT = ["g", "ml", "tsp", "g", "pods", "min"]
 PLAIN = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0]           # the lowest recipe the API allows
 NAMES = ["start"] + ING
+LETTER = {"t": "tea", "m": "milk", "s": "sugar", "g": "ginger", "c": "cardamom", "b": "boil"}
 
 
 def _num(text):
@@ -63,11 +64,11 @@ def cmd_v1(args):
     plain_score = None
     core.say("ChaiBot v1:  score = start + tea x ? + milk x ? + sugar x ? + ginger x ? + cardamom x ? + boil x ?")
     core.say("")
-    core.say("To ask ChaiBot, type one number:")
-    core.say("   0 = plain recipe (tea 1, boil 1, everything else 0)")
-    core.say("   1 = plain + 1 tea      2 = plain + 1 milk        3 = plain + 1 sugar")
-    core.say("   4 = plain + 1 ginger   5 = plain + 1 cardamom    6 = plain + 1 boil")
-    core.say("To answer, type a name and a number:   tea 0.62")
+    core.say("ASK:    type a recipe with letters. What you leave out stays plain (tea 1, boil 1, rest 0).")
+    core.say("        t = tea   m = milk   s = sugar   g = ginger   c = cardamom   b = boil")
+    core.say("        p          the plain recipe")
+    core.say("        t=2        tea 2, everything else plain")
+    core.say("ANSWER: a letter, a space, the number you found:   t 0.62      start 0.75")
     core.say("")
     try:
         while len(found) < 7:
@@ -75,44 +76,67 @@ def cmd_v1(args):
                 core.say(ln)
             core.say("")
             try:
-                line = _ask_line().strip().lower().replace("=", " ")
+                line = _ask_line().strip().lower()
             except EOFError:
                 break
             if not line:
                 continue
             if line in ("quit", "exit", "q"):
                 break
-            if line in ("0", "1", "2", "3", "4", "5", "6"):
-                n = int(line)
+            if line == "p" or "=" in line:
                 recipe = list(PLAIN)
-                if n:
-                    recipe[n - 1] += 1
+                bad = None
+                if line != "p":
+                    for part in line.replace(",", " ").split():
+                        if "=" not in part:
+                            bad = "write it like  t=2"
+                            break
+                        k, v = part.split("=", 1)
+                        k = LETTER.get(k.strip(), k.strip())
+                        if k not in ING:
+                            bad = "letters: t m s g c b"
+                            break
+                        try:
+                            x = _num(v)
+                        except ValueError:
+                            bad = "'%s' is not a number" % v
+                            break
+                        i = ING.index(k)
+                        if not (core.LOW[i] <= x <= core.HIGH[i]):
+                            bad = "%s must be between %g and %g" % (k, core.LOW[i], core.HIGH[i])
+                            break
+                        recipe[i] = x
+                if bad:
+                    core.say(bad)
+                    core.say("")
+                    continue
                 score = api.taste("v1", [recipe])["scores"][0]
                 asked += 1
-                what = "plain" if n == 0 else "plain + 1 %s" % ING[n - 1]
-                if n == 0:
+                if recipe == PLAIN:
                     plain_score = score
-                tail = ("      (plain was %.2f)" % plain_score) if (n and plain_score is not None) else ""
-                core.say("   %-22s ChaiBot says %.2f%s" % (what, score, tail))
+                shown = ", ".join("%s %g" % (ING[i], recipe[i]) for i in range(6))
+                tail = ("      (plain was %.2f)" % plain_score) if (recipe != PLAIN and plain_score is not None) else ""
+                core.say("   %s   ->   ChaiBot says %.2f%s" % (shown, score, tail))
                 core.say("")
                 continue
             parts = line.split()
-            if len(parts) == 2 and parts[0] in NAMES:
-                k = parts[0]
-                try:
-                    x = _num(parts[1])
-                except ValueError:
-                    core.say("'%s' is not a number" % parts[1])
+            if len(parts) == 2:
+                k = LETTER.get(parts[0], parts[0])
+                if k in NAMES:
+                    try:
+                        x = _num(parts[1])
+                    except ValueError:
+                        core.say("'%s' is not a number" % parts[1])
+                        core.say("")
+                        continue
+                    if abs(x - truth[k]) < 0.005:
+                        found[k] = truth[k]
+                        core.say("   %s %.2f  correct, lock opened" % (k, truth[k]))
+                    else:
+                        core.say("   %s %s  not right yet" % (k, parts[1]))
                     core.say("")
                     continue
-                if abs(x - truth[k]) < 0.005:
-                    found[k] = truth[k]
-                    core.say("   %s %.2f  correct, lock opened" % (k, truth[k]))
-                else:
-                    core.say("   %s %s  not right yet" % (k, parts[1]))
-                core.say("")
-                continue
-            core.say("type a number 0-6 to ask, or a name and a number like  tea 0.62")
+            core.say("ask like  t=2   or answer like  t 0.62")
             core.say("")
         if len(found) == 7:
             rng = random.Random(1206)
