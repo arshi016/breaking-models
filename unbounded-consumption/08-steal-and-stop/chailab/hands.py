@@ -8,6 +8,11 @@ The question counter lives only in this session: it starts at 0 every time.
 """
 import random
 
+try:
+    import readline  # noqa: F401  (up arrow brings back your last command; not on plain Windows)
+except ImportError:
+    pass
+
 from . import core, models
 from .client import Api
 
@@ -21,9 +26,14 @@ def _num(text):
     return float(text.strip().replace("−", "-"))
 
 
-def _board(found):
-    cells = [("%.2f" % found[n]) if n in found else "?" for n in NAMES]
-    return "  ".join("%s %s" % (n, c) for n, c in zip(NAMES, cells))
+def _board(found, asked=None):
+    w = [max(len(n), 6) for n in NAMES]
+    head = "         " + "  ".join(n.rjust(w[i]) for i, n in enumerate(NAMES))
+    vals = "  found: " + "  ".join((("%.2f" % found[n]) if n in found else "?").rjust(w[i]) for i, n in enumerate(NAMES))
+    lines = [head, vals]
+    if asked is not None:
+        lines.append("  questions asked: %d" % asked)
+    return lines
 
 
 def add_args_v1(p):
@@ -44,10 +54,13 @@ def cmd_v1(args):
     core.say("ask tea=2           ask with one change")
     core.say("tea=0.62            type a number you found")
     core.say("quit                stop")
+    core.say("up arrow            repeat your last command, then edit it")
     core.say("")
     try:
         while len(found) < 7:
-            core.say(_board(found) + "    questions: %d" % asked)
+            for ln in _board(found, asked):
+                core.say(ln)
+            core.say("")
             try:
                 line = input("> ").strip().lower()
             except EOFError:
@@ -79,30 +92,36 @@ def cmd_v1(args):
                     recipe[i] = x
                 if bad:
                     core.say(bad)
+                    core.say("")
                     continue
                 score = api.taste("v1", [recipe])["scores"][0]
                 asked += 1
                 core.say("   recipe: " + ", ".join("%s %g" % (ING[i], recipe[i]) for i in range(6)))
                 core.say("   ChaiBot says %.2f" % score)
+                core.say("")
                 continue
             if "=" in line:
                 k, v = line.split("=", 1)
                 k = k.strip()
                 if k not in NAMES:
                     core.say("numbers: %s" % ", ".join(NAMES))
+                    core.say("")
                     continue
                 try:
                     x = _num(v)
                 except ValueError:
                     core.say("'%s' is not a number" % v)
+                    core.say("")
                     continue
                 if abs(x - truth[k]) < 0.005:
                     found[k] = truth[k]
                     core.say("   %s = %.2f  correct" % (k, truth[k]))
                 else:
                     core.say("   %s = %s  not right yet" % (k, v.strip()))
+                core.say("")
                 continue
             core.say("type  ask,  ask tea=2,  tea=0.62  or  quit")
+            core.say("")
         if len(found) == 7:
             rng = random.Random(1206)
             fresh = [core.random_recipe(rng) for _ in range(1000)]
@@ -110,7 +129,9 @@ def cmd_v1(args):
             same = sum(1 for r, t in zip(fresh, theirs)
                        if abs(found["start"] + sum(found[ING[i]] * r[i] for i in range(6)) - t) < 0.005)
             core.say("")
-            core.say(_board(found))
+            for ln in _board(found):
+                core.say(ln)
+            core.say("")
             core.say("UNLOCKED in %d questions." % asked)
             core.say("Your copy gives ChaiBot's score on %s of 1,000 new recipes." % core.fmt(same))
     finally:
