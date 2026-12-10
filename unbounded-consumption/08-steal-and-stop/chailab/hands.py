@@ -9,9 +9,9 @@ The question counter lives only in this session: it starts at 0 every time.
 import random
 
 try:
-    import readline  # noqa: F401  (up arrow brings back your last command; not on plain Windows)
-except ImportError:
-    pass
+    import readline              # up arrow brings back your last command (macOS / Linux)
+except ImportError:              # plain Windows Python has no readline
+    readline = None
 
 from . import core, models
 from .client import Api
@@ -28,12 +28,25 @@ def _num(text):
 
 def _board(found, asked=None):
     w = [max(len(n), 6) for n in NAMES]
-    head = "         " + "  ".join(n.rjust(w[i]) for i, n in enumerate(NAMES))
-    vals = "  found: " + "  ".join((("%.2f" % found[n]) if n in found else "?").rjust(w[i]) for i, n in enumerate(NAMES))
-    lines = [head, vals]
+    head = "  VAULT  " + "  ".join(n.center(w[i] + 2) for i, n in enumerate(NAMES))
+    locks = "         " + "  ".join(("[%s]" % (("%.2f" % found[n]) if n in found else "LOCK")).center(w[i] + 2)
+                                    for i, n in enumerate(NAMES))
+    lines = [head, locks]
     if asked is not None:
-        lines.append("  questions asked: %d" % asked)
+        lines.append("  opened %d of 7   |   questions asked %d" % (len(found), asked))
     return lines
+
+
+def _ask_line():
+    line = input("> ")
+    if readline is not None and line.strip():
+        try:                      # some macOS builds do not record history on their own
+            n = readline.get_current_history_length()
+            if n == 0 or readline.get_history_item(n) != line:
+                readline.add_history(line)
+        except Exception:
+            pass
+    return line
 
 
 def add_args_v1(p):
@@ -47,6 +60,7 @@ def cmd_v1(args):
     api = Api(no_server=args.no_server, key="solo-v1", verbose=False)
     asked = 0
     found = {}
+    plain_score = None
     core.say("ChaiBot v1:  score = start + tea x ? + milk x ? + sugar x ? + ginger x ? + cardamom x ? + boil x ?")
     core.say("")
     core.say("To ask ChaiBot, type one number:")
@@ -61,7 +75,7 @@ def cmd_v1(args):
                 core.say(ln)
             core.say("")
             try:
-                line = input("> ").strip().lower().replace("=", " ")
+                line = _ask_line().strip().lower().replace("=", " ")
             except EOFError:
                 break
             if not line:
@@ -76,7 +90,10 @@ def cmd_v1(args):
                 score = api.taste("v1", [recipe])["scores"][0]
                 asked += 1
                 what = "plain" if n == 0 else "plain + 1 %s" % ING[n - 1]
-                core.say("   %-22s ChaiBot says %.2f" % (what, score))
+                if n == 0:
+                    plain_score = score
+                tail = ("      (plain was %.2f)" % plain_score) if (n and plain_score is not None) else ""
+                core.say("   %-22s ChaiBot says %.2f%s" % (what, score, tail))
                 core.say("")
                 continue
             parts = line.split()
@@ -90,7 +107,7 @@ def cmd_v1(args):
                     continue
                 if abs(x - truth[k]) < 0.005:
                     found[k] = truth[k]
-                    core.say("   %s %.2f  correct" % (k, truth[k]))
+                    core.say("   %s %.2f  correct, lock opened" % (k, truth[k]))
                 else:
                     core.say("   %s %s  not right yet" % (k, parts[1]))
                 core.say("")
@@ -107,7 +124,7 @@ def cmd_v1(args):
             for ln in _board(found):
                 core.say(ln)
             core.say("")
-            core.say("UNLOCKED in %d questions." % asked)
+            core.say("VAULT OPEN in %d questions. You stole ChaiBot v1." % asked)
             core.say("Your copy gives ChaiBot's score on %s of 1,000 new recipes." % core.fmt(same))
     finally:
         api.close()
