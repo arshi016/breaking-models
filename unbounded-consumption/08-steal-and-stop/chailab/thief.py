@@ -421,25 +421,6 @@ def round_race(api, line, n):
     say("   random   %s random recipes" % core.fmt(n))
     say("   smart    scout, wiggle, climb, find the edge, ask where the copy is unsure")
     say("")
-    say("Each copy takes the exam: 1,000 new recipes, half Great, half Meh. Its score = % it gets right.")
-    say("Your guess first: random's score, then smart's, like   80 90   (Enter to skip)")
-    guess = None
-    while True:
-        try:
-            g_in = _ask_line().strip()
-        except EOFError:
-            g_in = ""
-        if not g_in:
-            break
-        try:
-            gs = [float(x) for x in g_in.replace(",", " ").split()]
-        except ValueError:
-            gs = []
-        if len(gs) == 2:
-            guess = gs
-            break
-        say("two numbers please, like   80 90   (or Enter to skip)")
-    say("")
     old = (core.GREAT_AT, core.COPY_HIDDEN)
     core.GREAT_AT, core.COPY_HIDDEN = line, (16 if line <= 7 else 64)
     try:
@@ -452,6 +433,37 @@ def round_race(api, line, n):
         ra = api.taste_many("v2", rq)["scores"]
         say("smart thief asking (he trains small copies as he goes, a few seconds)...")
         sq, sa = smart_thief(api, n, line)
+        say("")
+        say("A few of smart's questions, near the edge (score close to %g):" % line)
+        near = [(q, s_) for q, s_ in zip(sq, sa) if abs(s_ - line) <= 0.3]
+        step = max(1, len(near) // 6)
+        for q, s_ in near[::step][:6]:
+            tag = _c(GOLD, "%.2f Great" % s_) if s_ >= line else _c(GREY, "%.2f Meh" % s_)
+            say("   tea %s g  milk %s ml   ->  %s" % (_c(GOLD, "%.2f" % q[0]), _c(GOLD, "%5.1f" % q[1]), tag))
+        rnear = sum(1 for s_ in ra if abs(s_ - line) <= 0.3)
+        say("Questions this close to the edge:  smart %s,  random %s." % (
+            _c(GOLD, core.fmt(len(near))), _c(GOLD, core.fmt(rnear))))
+        say("")
+        say("Now each thief trains a copy. Each copy takes the exam:")
+        say("1,000 new recipes, half Great, half Meh. Its score = % it gets right.")
+        say("Your guess first: random's score, then smart's, like   80 90   (Enter to skip)")
+        guess = None
+        while True:
+            try:
+                g_in = _ask_line().strip()
+            except EOFError:
+                g_in = ""
+            if not g_in:
+                break
+            try:
+                gs = [float(x) for x in g_in.replace(",", " ").split()]
+            except ValueError:
+                gs = []
+            if len(gs) == 2:
+                guess = gs
+                break
+            say("two numbers please, like   80 90   (or Enter to skip)")
+        say("")
         res = []
         for name, qs, ans in (("random", rq, ra), ("smart", sq, sa)):
             say("training %s's copy..." % name)
