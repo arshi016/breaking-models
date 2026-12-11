@@ -84,7 +84,8 @@ def round_wiggle(api):
     base = scores[b]
     asked = 40
     say("Scout done: 40 random cups, %d said Great. Your best cup:" % sum(s >= 7 for s in scores))
-    say("   " + _c(GOLD, _recipe_line(best)) + "   ->  " + _c(GOLD, "%.2f Great" % base))
+    say("   " + "  ".join("%s %s" % (ING[i], _c(GOLD, _fmt(i, best[i]).split()[0]) + " " + UNIT[i]) for i in range(6))
+        + "   ->  " + _c(GOLD, "%.2f" % base) + " Great")
     say("")
     say("WIGGLE: change one ingredient, keep the other five. Watch the score.")
     say("")
