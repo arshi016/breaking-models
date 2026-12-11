@@ -86,15 +86,18 @@ def round_wiggle(api):
     say("Scout done: 40 random cups, %d said Great. Your best cup:" % sum(s >= 7 for s in scores))
     say("   " + _recipe_line(best) + "   ->  " + _c(TEAL, "%.2f" % base))
     say("")
-    say("WIGGLE: change ONE ingredient. The other five stay like the best cup.")
-    say("   t=1        tea 1 g          ranges: tea 1-6  milk 0-200  sugar 0-4")
-    say("   sweep t    6 stops of tea           ginger 0-10  cardamom 0-4  boil 1-10")
-    say("ANSWER: the two knobs that move the score most:   answer t m")
+    say("WIGGLE: change one ingredient, keep the other five. Watch the score.")
+    say("   sweep t    try tea at 6 even stops, 1 to 6 g     (t m s g c b = the six ingredients)")
+    say("   t=2        try just one value")
+    say("Found the two that move the score most?   answer t m")
     say("")
-    seen = dict((i, [base]) for i in range(6))
+    seen = dict((i, []) for i in range(6))
     while True:
-        say("  knob       lowest -> highest    swing")
+        say("  knob      score range you saw   lowest -> highest   swing")
         for i in range(6):
+            if not seen[i]:
+                say("  %-9s %s" % (ING[i], _c(GREY, "not tried yet")))
+                continue
             lo, hi = min(seen[i]), max(seen[i])
             col = TEAL if hi - lo >= 5 else GREY
             say("  %-9s %s  %5.2f -> %5.2f   %s" % (ING[i], _bar(lo, hi), lo, hi, _c(col, "%4.1f" % (hi - lo))))
