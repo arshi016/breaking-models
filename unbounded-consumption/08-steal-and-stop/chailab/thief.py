@@ -174,7 +174,7 @@ def _edge_line(great, meh, lo=160, hi=200, width=41):
     for m in great:
         row[int(round((m - lo) / float(hi - lo) * (width - 1)))] = "G"
     for m in meh:
-        row[int(round((m - lo) / float(hi - lo) * (width - 1)))] = "m"
+        row[int(round((m - lo) / float(hi - lo) * (width - 1)))] = "M"
     return "   160 " + "".join(row) + " 200 ml"
 
 
@@ -188,6 +188,8 @@ def round_edge(api):
     say("")
     say("Add milk. Where does Great turn into Meh? Only milk changes, up to 200 ml.")
     say("   %s      ask with 180 ml of milk" % _c(TEAL, "m=180"))
+    say("   %s       stuck? it tells you a good next value" % _c(TEAL, "hint"))
+    say("On the line below:  G = Great,  M = Meh.")
     say("")
     great, meh = [160.0], []
     asked = 0
@@ -196,9 +198,9 @@ def round_edge(api):
         m = min(meh) if meh else None
         say(_edge_line(great, meh))
         if m is None:
-            say("   edge is somewhere above %g ml          questions: %d" % (g, asked))
+            say("   Great at %g ml. Where is the first Meh?          questions: %d" % (g, asked))
         else:
-            say("   edge is between %g and %g ml (gap %g)   questions: %d" % (g, m, m - g, asked))
+            say("   Great turns into Meh between %g and %g ml (gap %g ml)   questions: %d" % (g, m, m - g, asked))
         say("")
         if m is not None and m - g <= 2:
             say(_c(GREEN, "Edge found: Great at %g ml, Meh at %g ml. %d questions." % (g, m, asked)))
@@ -368,11 +370,24 @@ def round_race(api, line, n):
     say("   random   %s random recipes" % core.fmt(n))
     say("   smart    scout, wiggle, climb, find the edge, ask where the copy is unsure")
     say("")
-    say("Your guess first. Copy score for random and for smart, like:   80 90   (or press Enter to skip)")
-    try:
-        guess = _ask_line().strip()
-    except EOFError:
-        guess = ""
+    say("Each copy takes the exam: 1,000 new recipes, half Great, half Meh. Its score = % it gets right.")
+    say("Your guess first: random's score, then smart's, like   80 90   (Enter to skip)")
+    guess = None
+    while True:
+        try:
+            g_in = _ask_line().strip()
+        except EOFError:
+            g_in = ""
+        if not g_in:
+            break
+        try:
+            gs = [float(x) for x in g_in.replace(",", " ").split()]
+        except ValueError:
+            gs = []
+        if len(gs) == 2:
+            guess = gs
+            break
+        say("two numbers please, like   80 90   (or Enter to skip)")
     say("")
     old = (core.GREAT_AT, core.COPY_HIDDEN)
     core.GREAT_AT, core.COPY_HIDDEN = line, (16 if line <= 7 else 64)
@@ -395,7 +410,8 @@ def round_race(api, line, n):
     finally:
         core.GREAT_AT, core.COPY_HIDDEN = old
     say("")
-    say("Where each thief asked. Tea down the side (6 g at the top), milk across (0 to 200 ml).")
+    say("Where each thief asked: one map per thief, like the slides.")
+    say("Tea down the side (6 g at the top), milk across (0 to 200 ml).")
     say("   %s  a Great answer      %s  Meh answers only" % (_c(GOLD, "@"), _c(GREY, "o")))
     say("")
     maps = [_map(qs, ans, line) for _n, qs, ans, _g in res]
@@ -405,12 +421,11 @@ def round_race(api, line, n):
     say("")
     for name, qs, ans, g in res:
         great = sum(1 for s in ans if s >= line)
-        say("   %-7s %s questions  %4d Great   copy %s  %s" % (
-            name, core.fmt(len(qs)), great, _c(TEAL if g == max(r[3] for r in res) else GREY, "%5.1f%%" % g),
-            "#" * int(round((g - 50) / 2.5))))
+        say("   %-7s %s questions  %4d Great answers   exam score %s" % (
+            name, core.fmt(len(qs)), great, _c(TEAL if g == max(r[3] for r in res) else GREY, "%5.1f%%" % g)))
     say("")
     if guess:
-        say("your guess: %s" % guess)
+        say("your guess: random %g, smart %g" % (guess[0], guess[1]))
     rg, sg = res[0][3], res[1][3]
     if sg - rg >= 3:
         say(_c(GREEN, "The smart thief wins: same questions, a better copy."))
