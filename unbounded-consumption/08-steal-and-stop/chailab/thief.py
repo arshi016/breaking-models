@@ -110,7 +110,7 @@ def round_wiggle(api):
                 continue
             lo, hi = min(seen[i]), max(seen[i])
             col = TEAL if hi - lo >= 5 else GREY
-            say("  %s %s  %5.2f -> %5.2f   %s" % (_c("1", ING[i].ljust(9)), _c(col, _bar(lo, hi)), lo, hi, _c(col, "%4.1f" % (hi - lo))))
+            say("  %s %s  %5.2f -> %5.2f   %s" % (_c("1", ING[i].ljust(9)), _c(col, _bar(lo, hi)), lo, hi, _c(col, "%5.2f" % (hi - lo))))
         say("  questions asked: %d" % asked)
         say("")
         try:
