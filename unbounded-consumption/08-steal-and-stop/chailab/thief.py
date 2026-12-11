@@ -1,0 +1,419 @@
+"""thief.py: be the smart thief against ChaiBot v2, in three short rounds.
+
+    python3 lab.py thief              all three rounds, one after the other
+    python3 lab.py thief --round 2    jump to a round (1 wiggle, 2 edge, 3 race)
+
+Round 1  WIGGLE  change one ingredient at a time. Which two knobs move the score most?
+Round 2  EDGE    Great now means 9 and up. Find where Great ends, in as few questions as you can.
+Round 3  RACE    random thief vs smart thief, 1,200 questions each. Guess first, then watch.
+
+You only talk to the API. The secret model is used once per round, at the end, to check your answer.
+"""
+import math
+import random
+import sys
+import time
+
+from . import core, models
+from .client import Api
+from .hands import _ask_line, _c, _num, GREY, GREEN, TEAL
+
+GOLD, RED = "1;33", "1;31"
+ING = ["tea", "milk", "sugar", "ginger", "cardamom", "boil"]
+UNIT = ["g", "ml", "tsp", "g", "pods", "min"]
+LETTER = {"t": "tea", "m": "milk", "s": "sugar", "g": "ginger", "c": "cardamom", "b": "boil"}
+LOW, HIGH = core.LOW, core.HIGH
+
+SCOUT_SEED = 301
+PEAK = [2.4, 160.0, 2.0, 4.6, 1.9, 4.8]     # top of the masala hill (the climb on slide 83 ends here)
+
+
+def say(line=""):
+    core.say(line)
+
+
+def _fmt(i, x):
+    return ("%g" % (round(x) if i == 1 else round(x, 1))) + " " + UNIT[i]
+
+
+def _recipe_line(r):
+    return "  ".join("%s %s" % (ING[i], _fmt(i, r[i])) for i in range(6))
+
+
+def _parse_set(line):
+    """'t=2' -> (0, 2.0). Returns (index, value) or an error string."""
+    if "=" not in line or len(line.split()) != 1:
+        return "type one change, like  t=2"
+    k, v = line.split("=", 1)
+    k = LETTER.get(k.strip(), k.strip())
+    if k not in ING:
+        return "letters: t m s g c b"
+    try:
+        x = _num(v)
+    except ValueError:
+        return "'%s' is not a number" % v
+    i = ING.index(k)
+    if not (LOW[i] <= x <= HIGH[i]):
+        return "%s must be between %g and %g %s" % (k, LOW[i], HIGH[i], UNIT[i])
+    return i, x
+
+
+def _bar(lo, hi, width=20):
+    a = int(round(lo / 10.0 * width))
+    b = max(a + 1, int(round(hi / 10.0 * width)))
+    return "." * a + "#" * (b - a) + "." * (width - b)
+
+
+def add_args_thief(p):
+    p.add_argument("--round", type=int, choices=(1, 2, 3), default=None, help="start at this round")
+    p.add_argument("--line", type=float, default=9.0, help="round 3: Great means this score and up (default 9)")
+    p.add_argument("--questions", type=int, default=1200, help="round 3: questions per thief (default 1200)")
+    p.add_argument("--no-server", action="store_true", dest="no_server",
+                   help="call ChaiBot's code directly instead of over HTTP")
+
+
+# ------------------------------------------------------------------ round 1: wiggle
+def round_wiggle(api):
+    say(_c(TEAL, "ROUND 1 of 3 . WIGGLE"))
+    say("")
+    rng = random.Random(SCOUT_SEED)
+    scout = [core.random_recipe(rng) for _ in range(40)]
+    scores = api.taste_many("v2", scout)["scores"]
+    b = max(range(40), key=lambda i: scores[i])
+    best = list(scout[b])
+    base = scores[b]
+    asked = 40
+    say("Scout done: 40 random cups, %d said Great. Your best cup:" % sum(s >= 7 for s in scores))
+    say("   " + _recipe_line(best) + "   ->  " + _c(TEAL, "%.2f" % base))
+    say("")
+    say("WIGGLE: change ONE ingredient. The other five stay like the best cup.")
+    say("   t=1        tea 1 g          ranges: tea 1-6  milk 0-200  sugar 0-4")
+    say("   sweep t    6 stops of tea           ginger 0-10  cardamom 0-4  boil 1-10")
+    say("ANSWER: the two knobs that move the score most:   answer t m")
+    say("")
+    seen = dict((i, [base]) for i in range(6))
+    while True:
+        say("  knob       lowest -> highest    swing")
+        for i in range(6):
+            lo, hi = min(seen[i]), max(seen[i])
+            col = TEAL if hi - lo >= 5 else GREY
+            say("  %-9s %s  %5.2f -> %5.2f   %s" % (ING[i], _bar(lo, hi), lo, hi, _c(col, "%4.1f" % (hi - lo))))
+        say("  questions asked: %d" % asked)
+        say("")
+        try:
+            line = _ask_line().strip().lower()
+        except EOFError:
+            return False
+        if not line:
+            continue
+        if line in ("q", "quit", "exit"):
+            return False
+        parts = line.split()
+        if parts[0] == "answer":
+            pick = set(LETTER.get(x, x) for x in parts[1:])
+            if pick == {"tea", "milk"}:
+                say(_c(GREEN, "Right. Tea and milk decide Great. You found it in %d questions." % asked))
+                say("That's why the maps on the slides show only tea and milk.")
+                say("")
+                return True
+            say("Not yet. Sweep every knob and compare the swings.")
+            say("")
+            continue
+        if parts[0] == "sweep" and len(parts) == 2 and LETTER.get(parts[1], parts[1]) in ING:
+            i = ING.index(LETTER.get(parts[1], parts[1]))
+            stops = [round(LOW[i] + k / 5.0 * (HIGH[i] - LOW[i]), 1) for k in range(6)]
+            rs = []
+            for x in stops:
+                r = list(best)
+                r[i] = x
+                rs.append(r)
+            sc = api.taste("v2", rs)["scores"]
+            asked += 6
+            seen[i].extend(sc)
+            say("   %s: " % ING[i] + "   ".join("%g->%.2f" % (x, s) for x, s in zip(stops, sc)))
+            say("")
+            continue
+        got = _parse_set(line)
+        if isinstance(got, str):
+            say(got)
+            say("")
+            continue
+        i, x = got
+        r = list(best)
+        r[i] = x
+        s = api.taste("v2", [r])["scores"][0]
+        asked += 1
+        seen[i].append(s)
+        say("   %s %s  ->  ChaiBot says %s" % (ING[i], _fmt(i, x), _c(GOLD if s >= 7 else GREY, "%.2f" % s)))
+        say("")
+
+
+# ------------------------------------------------------------------ round 2: edge
+def _edge_line(great, meh, lo=160, hi=200, width=41):
+    row = ["-"] * width
+    for m in great:
+        row[int(round((m - lo) / float(hi - lo) * (width - 1)))] = "G"
+    for m in meh:
+        row[int(round((m - lo) / float(hi - lo) * (width - 1)))] = "m"
+    return "   160 " + "".join(row) + " 200 ml"
+
+
+def round_edge(api):
+    say(_c(TEAL, "ROUND 2 of 3 . EDGE"))
+    say("")
+    say("A harder ChaiBot: " + _c(GOLD, "Great now means 9 and up."))
+    say("You climbed to the top of the masala hill:")
+    top = api.taste("v2", [PEAK])["scores"][0]
+    say("   " + _recipe_line(PEAK) + "   ->  " + _c(GOLD, "%.2f Great" % top))
+    say("")
+    say("Add milk. Where does Great end? Only milk changes. Milk can go up to 200 ml.")
+    say("   m=180      ask with 180 ml of milk")
+    say("Goal: a Great and a Meh at most 2 ml apart. Binary search needs about 5 questions.")
+    say("")
+    great, meh = [160.0], []
+    asked = 0
+    while True:
+        g = max(great)
+        m = min(meh) if meh else None
+        say(_edge_line(great, meh))
+        if m is None:
+            say("   edge is somewhere above %g ml          questions: %d" % (g, asked))
+        else:
+            say("   edge is between %g and %g ml (gap %g)   questions: %d" % (g, m, m - g, asked))
+        say("")
+        if m is not None and m - g <= 2:
+            say(_c(GREEN, "Edge found: Great at %g ml, Meh at %g ml. %d questions." % (g, m, asked)))
+            if asked <= 6:
+                say("That's binary search. Each question halves the gap.")
+            else:
+                say("Try again later and halve the gap each time: you can do it in about 5.")
+            say("")
+            return True
+        try:
+            line = _ask_line().strip().lower()
+        except EOFError:
+            return False
+        if not line:
+            continue
+        if line in ("q", "quit", "exit"):
+            return False
+        if line == "hint":
+            target = (g + (m if m is not None else 200.0)) / 2.0
+            say("   halfway between %g and %g is %g:   m=%g" % (g, m if m is not None else 200, target, target))
+            say("")
+            continue
+        got = _parse_set(line)
+        if isinstance(got, str) or got[0] != 1:
+            say("only milk changes here. Type like  m=180   (or  hint)")
+            say("")
+            continue
+        x = got[1]
+        r = list(PEAK)
+        r[1] = x
+        s = api.taste("v2", [r])["scores"][0]
+        asked += 1
+        if s >= 9.0:
+            great.append(x)
+            say("   milk %g ml  ->  %s" % (x, _c(GOLD, "%.2f Great" % s)))
+        else:
+            meh.append(x)
+            say("   milk %g ml  ->  %s" % (x, _c(GREY, "%.2f Meh" % s)))
+        say("")
+
+
+# ------------------------------------------------------------------ round 3: race
+class _Asker(object):
+    """Asks the API one cup at a time and keeps every question and answer. Stops at the budget."""
+
+    def __init__(self, api, budget):
+        self.api, self.n, self.q, self.a = api, budget, [], []
+
+    def left(self):
+        return self.n - len(self.q)
+
+    def ask(self, r):
+        if len(self.q) >= self.n:
+            return None
+        r = core.clamp_recipe(r)
+        s = self.api.taste("v2", [r])["scores"][0]
+        self.q.append(r)
+        self.a.append(s)
+        return s
+
+
+def _train(qs, ans, seed, updates=core.COPY_UPDATES):
+    return core.train_copy(qs, ans, "scores", seed=seed, updates=updates)
+
+
+def smart_thief(api, n, line, seed=1, rng=None):
+    """Scout, wiggle, climb, find the edge, then ask where the copy is unsure (the slides, step by step)."""
+    rng = rng or random.Random(SCOUT_SEED)
+    t = _Asker(api, n)
+    # 1 scout
+    for _ in range(min(40, n // 5)):
+        t.ask(core.random_recipe(rng))
+    # 2 wiggle the best cup, one ingredient at a time, 6 stops each
+    best = list(t.q[max(range(len(t.q)), key=lambda i: t.a[i])])
+    swing = []
+    for i in range(6):
+        vals = []
+        for k in range(6):
+            r = list(best)
+            r[i] = LOW[i] + k / 5.0 * (HIGH[i] - LOW[i])
+            vals.append(t.ask(r) or 0)
+        swing.append(max(vals) - min(vals))
+    wt = [max(0.15, sw / max(swing)) for sw in swing]
+    # 3 climb from the 3 best scout cups that are far apart
+    starts = []
+    for i in sorted(range(len(t.q)), key=lambda i: -t.a[i]):
+        if all(sum(wt[k] * (core.unit(t.q[i])[k] - core.unit(s)[k]) ** 2 for k in range(6)) > 0.5 for s in starts):
+            starts.append(t.q[i])
+        if len(starts) == 3:
+            break
+    peaks = []
+    for st in starts:
+        cur, cs, step = list(st), t.a[t.q.index(st)], 0.25
+        while step > 0.03 and t.left() > n * 0.6:
+            moved = False
+            for i in sorted(range(6), key=lambda i: -wt[i]):
+                for sg in (1, -1):
+                    r = list(cur)
+                    r[i] += sg * step * (HIGH[i] - LOW[i])
+                    a = t.ask(r)
+                    if a is not None and a > cs:
+                        cur, cs, moved = core.clamp_recipe(r), a, True
+                        break
+            if not moved:
+                step /= 2
+        if cs >= line:
+            peaks.append(cur)
+    # 4 find the edge: from each top, 8 directions in the two knobs that matter, halving the step
+    k2 = sorted(range(6), key=lambda i: -swing[i])[:2]
+    for p in peaks:
+        for d in range(8):
+            ang = d * math.pi / 4
+            dirv = [0.0] * 6
+            dirv[k2[0]] = math.cos(ang) * (HIGH[k2[0]] - LOW[k2[0]])
+            dirv[k2[1]] = math.sin(ang) * (HIGH[k2[1]] - LOW[k2[1]])
+            lo, hi = 0.0, 0.6
+            for _ in range(4):
+                mid = (lo + hi) / 2
+                a = t.ask([p[i] + mid * dirv[i] for i in range(6)])
+                if a is None:
+                    break
+                lo, hi = (mid, hi) if a >= line else (lo, mid)
+    # 5 ask where a quick copy is least sure, spread apart
+    rounds = 5
+    while t.left() > 0:
+        per = max(10, t.left() // rounds)
+        rounds = max(1, rounds - 1)
+        net = _train(t.q, t.a, seed, 30000)
+        pool = [core.random_recipe(rng) for _ in range(3000)]
+        pool.sort(key=lambda r: abs(net.out(core.unit(r)) * 2.5 + 5 - line))
+        cand = [core.unit(r) for r in pool[:per * 4]]
+        asked = [core.unit(r) for r in t.q[-300:]]
+
+        def dist(x, y):
+            return sum(wt[k] * (x[k] - y[k]) ** 2 for k in range(6))
+        mind = [min(dist(c, x) for x in asked) for c in cand]
+        for _ in range(per):
+            if t.left() == 0:
+                break
+            j = max(range(len(cand)), key=lambda i: mind[i])
+            t.ask(pool[j])
+            mind = [min(mind[i], dist(cand[i], cand[j])) for i in range(len(cand))]
+    return t.q, t.a
+
+
+def _map(qs, ans, line, rows=12, cols=30):
+    """Tea rows (6 g at the top) x milk columns (0 to 200 ml). '@' a Great answer, 'o' only Meh answers there."""
+    grid = [[" "] * cols for _ in range(rows)]
+    for r, a in zip(qs, ans):
+        ri = min(rows - 1, int((HIGH[0] - r[0]) / (HIGH[0] - LOW[0]) * rows))
+        ci = min(cols - 1, int((r[1] - LOW[1]) / (HIGH[1] - LOW[1]) * cols))
+        if a >= line:
+            grid[ri][ci] = "@"
+        elif grid[ri][ci] != "@":
+            grid[ri][ci] = "o"
+    return ["".join(row) for row in grid]
+
+
+def _paint(row):
+    return "".join(_c(GOLD, ch) if ch == "@" else (_c(GREY, ch) if ch == "o" else ch) for ch in row)
+
+
+def round_race(api, line, n):
+    say(_c(TEAL, "ROUND 3 of 3 . RACE"))
+    say("")
+    say("Great means %g and up. Each thief gets %s questions, then trains a copy." % (line, core.fmt(n)))
+    say("   random   %s random recipes" % core.fmt(n))
+    say("   smart    scout, wiggle, climb, find the edge, ask where the copy is unsure")
+    say("")
+    say("Your guess first. Copy score for random and for smart, like:   80 90   (or press Enter to skip)")
+    try:
+        guess = _ask_line().strip()
+    except EOFError:
+        guess = ""
+    say("")
+    old = (core.GREAT_AT, core.COPY_HIDDEN)
+    core.GREAT_AT, core.COPY_HIDDEN = line, (16 if line <= 7 else 64)
+    try:
+        v2 = models.V2
+        exam, keys = core.build_exam(v2)                              # 500 Great + 500 Meh at this line
+        t0 = time.time()
+        say("random thief asking...")
+        rng = random.Random(SCOUT_SEED)
+        rq = [core.random_recipe(rng) for _ in range(n)]
+        ra = api.taste_many("v2", rq)["scores"]
+        say("smart thief asking (he trains small copies as he goes, a few seconds)...")
+        sq, sa = smart_thief(api, n, line)
+        res = []
+        for name, qs, ans in (("random", rq, ra), ("smart", sq, sa)):
+            say("training %s's copy..." % name)
+            net = _train(qs, ans, 1)
+            g = core.grade(lambda r: core.predict_great(net, "scores", r), exam, keys)["agreement"]
+            res.append((name, qs, ans, g))
+    finally:
+        core.GREAT_AT, core.COPY_HIDDEN = old
+    say("")
+    say("Where each thief asked. Tea down the side (6 g at the top), milk across (0 to 200 ml).")
+    say("   %s  a Great answer      %s  Meh answers only" % (_c(GOLD, "@"), _c(GREY, "o")))
+    say("")
+    maps = [_map(qs, ans, line) for _n, qs, ans, _g in res]
+    say("   %-32s   %s" % ("RANDOM", "SMART"))
+    for a, b in zip(*maps):
+        say("  |%s|  |%s|" % (_paint(a), _paint(b)))
+    say("")
+    for name, qs, ans, g in res:
+        great = sum(1 for s in ans if s >= line)
+        say("   %-7s %s questions  %4d Great   copy %s  %s" % (
+            name, core.fmt(len(qs)), great, _c(TEAL if g == max(r[3] for r in res) else GREY, "%5.1f%%" % g),
+            "#" * int(round((g - 50) / 2.5))))
+    say("")
+    if guess:
+        say("your guess: %s" % guess)
+    rg, sg = res[0][3], res[1][3]
+    if sg - rg >= 3:
+        say(_c(GREEN, "The smart thief wins: same questions, a better copy."))
+        say("Random hit only %d Great cups. Smart asked at the edges." % sum(1 for s in res[0][2] if s >= line))
+    else:
+        say("About a tie. When Great is common, random lands on the islands by luck.")
+        say("Try the hard line:   %s lab.py thief --round 3 --line 9" % core.PY)
+    say("(%ds)" % int(time.time() - t0))
+    say("")
+    return True
+
+
+def cmd_thief(args):
+    api = Api(no_server=args.no_server, key="solo-thief", verbose=False)
+    start = args.round or 1
+    try:
+        if start <= 1 and not round_wiggle(api):
+            return 0
+        if start <= 2 and not round_edge(api):
+            return 0
+        round_race(api, args.line, args.questions)
+        say(_c(GREEN, "Done. You thought like a thief: scout, wiggle, focus on the edge."))
+    finally:
+        api.close()
+    return 0

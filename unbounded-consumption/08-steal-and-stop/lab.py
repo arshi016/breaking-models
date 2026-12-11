@@ -34,6 +34,7 @@ COMMANDS = [
     ("v1", "chailab.hands", "v1", "step 2: steal ChaiBot v1 by hand (ask, do the maths, type the numbers)"),
     ("solve", "chailab.steal", "solve", "step 2 answer key: steals v1 for you with 7 questions"),
     ("copy", "chailab.steal", "copy", "step 3: train a copy of the neural taste model from its answers"),
+    ("thief", "chailab.thief", "thief", "step 3b: be the smart thief (wiggle, find the edge, race random)"),
     ("width", "chailab.steal", "width", "step 4: read a hidden number off a tiny language model"),
     ("play", "chailab.room", "play", "room game: steal from the speaker's server, get ranked"),
     ("gw", "chailab.gwsteps", "gw", "build the gateway: gw none|window|bucket|tokens|cap|breaker|pool|leakless|detect"),
