@@ -84,30 +84,32 @@ def round_wiggle(api):
     base = scores[b]
     asked = 40
     say("Scout done: 40 random cups, %d said Great. Your best cup:" % sum(s >= 7 for s in scores))
-    say("   " + _recipe_line(best) + "   ->  " + _c(TEAL, "%.2f" % base))
+    say("   " + _c(GOLD, _recipe_line(best)) + "   ->  " + _c(GOLD, "%.2f Great" % base))
     say("")
     say("WIGGLE: change one ingredient, keep the other five. Watch the score.")
     say("")
-    say("  key  ingredient  range          best cup   sweep tries these 6 even stops")
+    say(_c(GREY, "  key  ingredient  range          best cup   sweep tries these 6 even stops"))
     for i, k in enumerate("tmsgcb"):
         stops = [round(LOW[i] + j / 5.0 * (HIGH[i] - LOW[i]), 1) for j in range(6)]
-        say("  %s    %-10s  %-13s  %-9s  %s" % (k, ING[i], "%g - %g %s" % (LOW[i], HIGH[i], UNIT[i]),
-                                              _fmt(i, best[i]).split()[0], "  ".join("%g" % x for x in stops)))
+        say("  %s  %s  %s  %s  %s" % (_c(TEAL, k.ljust(3)), _c("1", ING[i].ljust(10)),
+                                    _c(GREY, ("%g - %g %s" % (LOW[i], HIGH[i], UNIT[i])).ljust(13)),
+                                    _c(GOLD, _fmt(i, best[i]).split()[0].ljust(9)),
+                                    "  ".join("%g" % x for x in stops)))
     say("")
-    say("   sweep t    ask all 6 stops of tea at once")
-    say("   t=2.5      ask one value you choose (any number in the range)")
-    say("   answer t m the two that move the score most")
+    say("   %s    ask all 6 stops of tea at once" % _c(TEAL, "sweep t"))
+    say("   %s      ask one value you choose (any number in the range)" % _c(TEAL, "t=2.5"))
+    say("   %s the two that move the score most" % _c(TEAL, "answer t m"))
     say("")
     seen = dict((i, []) for i in range(6))
     while True:
-        say("  knob      score range you saw   lowest -> highest   swing")
+        say(_c(GREY, "  knob      score range you saw   lowest -> highest   swing"))
         for i in range(6):
             if not seen[i]:
                 say("  %-9s %s" % (ING[i], _c(GREY, "not tried yet")))
                 continue
             lo, hi = min(seen[i]), max(seen[i])
             col = TEAL if hi - lo >= 5 else GREY
-            say("  %-9s %s  %5.2f -> %5.2f   %s" % (ING[i], _bar(lo, hi), lo, hi, _c(col, "%4.1f" % (hi - lo))))
+            say("  %s %s  %5.2f -> %5.2f   %s" % (_c("1", ING[i].ljust(9)), _c(col, _bar(lo, hi)), lo, hi, _c(col, "%4.1f" % (hi - lo))))
         say("  questions asked: %d" % asked)
         say("")
         try:
@@ -140,7 +142,8 @@ def round_wiggle(api):
             sc = api.taste("v2", rs)["scores"]
             asked += 6
             seen[i].extend(sc)
-            say("   %s: " % ING[i] + "   ".join("%g->%.2f" % (x, s) for x, s in zip(stops, sc)))
+            say("   %s: " % _c("1", ING[i]) + "   ".join("%g -> %s" % (x, _c(GOLD if s >= 7 else GREY, "%.2f" % s))
+                                                   for x, s in zip(stops, sc)))
             say("")
             continue
         got = _parse_set(line)
