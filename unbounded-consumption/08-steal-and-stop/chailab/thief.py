@@ -195,6 +195,25 @@ def _side_text(name, g, m, end):
     return "   %s: Great at %g, Meh at %g  (gap %g ml)" % (name, g, m, abs(g - m))
 
 
+def _tea_edges(api):
+    """Binary search tea on both sides of the top (milk 160). Returns (low edge, high edge), 2 decimals."""
+    def great(t):
+        r = list(PEAK)
+        r[0] = t
+        return api.taste("v2", [r])["scores"][0] >= 9.0
+    out = []
+    for far in (1.0, 6.0):
+        g, m = PEAK[0], far
+        for _ in range(10):
+            mid = (g + m) / 2.0
+            if great(mid):
+                g = mid
+            else:
+                m = mid
+        out.append(g)
+    return out[0], out[1]
+
+
 def round_edge(api):
     say(_c(TEAL, "ROUND 2 of 3 . EDGE"))
     say("")
@@ -225,6 +244,15 @@ def round_edge(api):
                 say("That's binary search. Each question halves the gap.")
             else:
                 say("Next time halve the gap each time: about 7 questions per side.")
+            say("")
+            t_lo, t_hi = _tea_edges(api)
+            say("Same trick on tea (done for you, milk back at 160):")
+            say("   Great from " + _c(GOLD, "%.2f to %.2f g" % (t_lo, t_hi)) + " of tea")
+            say("")
+            say("So near this top, Great lives in a small patch:")
+            say("   tea " + _c(GOLD, "%.2f to %.2f g" % (t_lo, t_hi)) + ",  milk " + _c(GOLD, "%g to %g ml" % (lg, rg)))
+            say("A smart thief spends its questions near these edges, not in the middle.")
+            say("(The real edge is a curve, so it checks many directions, not just these two.)")
             say("")
             return True
         try:
@@ -444,8 +472,8 @@ def round_race(api, line, n):
     say("")
     for name, qs, ans, g in res:
         great = sum(1 for s in ans if s >= line)
-        say("   %-7s %s questions  %4d Great answers   exam score %s" % (
-            name, core.fmt(len(qs)), great, _c(TEAL if g == max(r[3] for r in res) else GREY, "%5.1f%%" % g)))
+        say("   %-7s asked %s cups, %s came back Great   ->  copy's exam score %s" % (
+            name, core.fmt(len(qs)), _c(GOLD, "%4d" % great), _c(TEAL if g == max(r[3] for r in res) else GREY, "%5.1f%%" % g)))
     say("")
     if guess:
         say("your guess: random %g, smart %g" % (guess[0], guess[1]))
