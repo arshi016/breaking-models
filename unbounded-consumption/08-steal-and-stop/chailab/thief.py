@@ -169,13 +169,30 @@ def round_wiggle(api):
 
 
 # ------------------------------------------------------------------ round 2: edge
-def _edge_line(great, meh, lo=160, hi=200, width=41):
+def _edge_line(great, meh, lo=0, hi=200, width=51):
     row = ["-"] * width
     for m in great:
         row[int(round((m - lo) / float(hi - lo) * (width - 1)))] = "G"
     for m in meh:
         row[int(round((m - lo) / float(hi - lo) * (width - 1)))] = "M"
-    return "   160 " + "".join(row) + " 200 ml"
+    return "     0 " + "".join(row) + " 200 ml"
+
+
+def _sides(great, meh):
+    """For each side of 160 ml: (last Great, first Meh or None). Left side counts down, right side up."""
+    lm = [x for x in meh if x < 160]
+    rm = [x for x in meh if x > 160]
+    left_meh = max(lm) if lm else None
+    right_meh = min(rm) if rm else None
+    left_g = min(x for x in great if x <= 160 and (left_meh is None or x > left_meh))
+    right_g = max(x for x in great if x >= 160 and (right_meh is None or x < right_meh))
+    return (left_g, left_meh), (right_g, right_meh)
+
+
+def _side_text(name, g, m, end):
+    if m is None:
+        return "   %s: Great at %g ml, no Meh yet (milk goes to %g)" % (name, g, end)
+    return "   %s: Great at %g, Meh at %g  (gap %g ml)" % (name, g, m, abs(g - m))
 
 
 def round_edge(api):
@@ -186,28 +203,28 @@ def round_edge(api):
     top = api.taste("v2", [PEAK])["scores"][0]
     say("   " + _recipe_line(PEAK) + "   ->  " + _c(GOLD, "%.2f Great" % top))
     say("")
-    say("Add milk. Where does Great turn into Meh? Only milk changes, up to 200 ml.")
+    say("Change only milk (0 to 200 ml). Where does Great turn into Meh?")
+    say("Less milk or more milk: try both sides of 160.")
     say("   %s      ask with 180 ml of milk" % _c(TEAL, "m=180"))
-    say("   %s       stuck? it tells you a good next value" % _c(TEAL, "hint"))
+    say("   %s       stuck? it tells you a good next value (binary search)" % _c(TEAL, "hint"))
     say("On the line below:  G = Great,  M = Meh.")
     say("")
     great, meh = [160.0], []
     asked = 0
     while True:
-        g = max(great)
-        m = min(meh) if meh else None
+        (lg, lm), (rg, rm) = _sides(great, meh)
         say(_edge_line(great, meh))
-        if m is None:
-            say("   Great at %g ml. Where is the first Meh?          questions: %d" % (g, asked))
-        else:
-            say("   Great turns into Meh between %g and %g ml (gap %g ml)   questions: %d" % (g, m, m - g, asked))
+        say(_side_text("less milk", lg, lm, 0) + "")
+        say(_side_text("more milk", rg, rm, 200) + "      questions: %d" % asked)
         say("")
-        if m is not None and m - g <= 2:
-            say(_c(GREEN, "Edge found: Great at %g ml, Meh at %g ml. %d questions." % (g, m, asked)))
-            if asked <= 6:
+        left_done = lm is not None and lg - lm <= 2
+        right_done = rm is not None and rm - rg <= 2
+        if left_done and right_done:
+            say(_c(GREEN, "Both edges found: Great from %g to %g ml. %d questions." % (lg, rg, asked)))
+            if asked <= 16:
                 say("That's binary search. Each question halves the gap.")
             else:
-                say("Try again later and halve the gap each time: you can do it in about 5.")
+                say("Next time halve the gap each time: about 7 questions per side.")
             say("")
             return True
         try:
@@ -219,8 +236,14 @@ def round_edge(api):
         if line in ("q", "quit", "exit"):
             return False
         if line == "hint":
-            target = (g + (m if m is not None else 200.0)) / 2.0
-            say("   halfway between %g and %g is %g:   m=%g" % (g, m if m is not None else 200, target, target))
+            lgap = lg - (lm if lm is not None else 0.0)
+            rgap = (rm if rm is not None else 200.0) - rg
+            if left_done or (not right_done and rgap >= lgap):
+                a_, b_ = rg, (rm if rm is not None else 200.0)
+            else:
+                a_, b_ = (lm if lm is not None else 0.0), lg
+            t = (a_ + b_) / 2.0
+            say("   binary search: ask halfway between %g and %g:   m=%g" % (a_, b_, t))
             say("")
             continue
         got = _parse_set(line)
