@@ -43,7 +43,7 @@ def _recipe_line(r):
 def _parse_set(line):
     """'t=2' -> (0, 2.0). Returns (index, value) or an error string."""
     if "=" not in line or len(line.split()) != 1:
-        return "type one change, like  t=2"
+        return "change one thing at a time, like  t=2"
     k, v = line.split("=", 1)
     k = LETTER.get(k.strip(), k.strip())
     if k not in ING:
@@ -132,7 +132,7 @@ def round_wiggle(api):
             say("Not yet. Sweep every knob and compare the swings.")
             say("")
             continue
-        if parts[0] == "sweep" and len(parts) == 2 and LETTER.get(parts[1], parts[1]) in ING:
+        if parts[0] == "sweep" and len(parts) == 2 and LETTER.get(parts[1], parts[1]) in ING and "=" not in line:
             i = ING.index(LETTER.get(parts[1], parts[1]))
             stops = [round(LOW[i] + k / 5.0 * (HIGH[i] - LOW[i]), 1) for k in range(6)]
             rs = []
@@ -147,8 +147,14 @@ def round_wiggle(api):
                                                    for x, s in zip(stops, sc)))
             say("")
             continue
+        if parts[0] == "sweep":
+            say("sweep takes only a letter, no number:   sweep t      (one value instead:  t=2)")
+            say("")
+            continue
         got = _parse_set(line)
         if isinstance(got, str):
+            if "=" not in line:
+                got = "didn't get that. Type one of:   sweep t    t=2    answer t m"
             say(got)
             say("")
             continue
