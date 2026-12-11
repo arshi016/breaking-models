@@ -186,9 +186,8 @@ def round_edge(api):
     top = api.taste("v2", [PEAK])["scores"][0]
     say("   " + _recipe_line(PEAK) + "   ->  " + _c(GOLD, "%.2f Great" % top))
     say("")
-    say("Add milk. Where does Great end? Only milk changes. Milk can go up to 200 ml.")
-    say("   m=180      ask with 180 ml of milk")
-    say("Goal: a Great and a Meh at most 2 ml apart. Binary search needs about 5 questions.")
+    say("Add milk. Where does Great turn into Meh? Only milk changes, up to 200 ml.")
+    say("   %s      ask with 180 ml of milk" % _c(TEAL, "m=180"))
     say("")
     great, meh = [160.0], []
     asked = 0
