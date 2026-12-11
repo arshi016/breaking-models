@@ -50,7 +50,7 @@ to 2x. Every step has `--help`.
 | 2 | `python3 lab.py v1` | `py lab.py v1` | steal ChaiBot v1 by hand: ask recipes, work out the 7 numbers, type them in | you decide |
 | 2 | `python3 lab.py solve` | `py lab.py solve` | answer key: steals all 7 for you with 7 questions | 0.4 / 0.3 |
 | 3 | `python3 lab.py copy` | `py lab.py copy` | solving fails on the neural model; train 8 copies: 4 question counts x labels / scores | 16 / 9.6 |
-| 3b | `python3 lab.py thief` | `py lab.py thief` | be the smart thief: wiggle the sliders, find the edge by binary search, then race random vs smart at Great 9+ (`--round 2` or `3` to jump) | you decide, race ~7 |
+| 3b | `python3 lab.py thief` | `py lab.py thief` | be the smart thief: wiggle the sliders, find the edge by binary search, then race random vs smart v1 vs smart v2 at Great 9+ (`--round 2` or `3` to jump) | you decide, race ~7 |
 | 4 | `python3 lab.py width` | `py lab.py width` | tiny language model: 24 score lists, a staircase that stops at the hidden width | 0.4 / 0.4 |
 | 5 | `python3 lab.py gw none` | `py lab.py gw none` | one simulated week, no gateway: the scoreboard | 1.8 / 1.0 |
 | 6 | `python3 lab.py gw window` | `py lab.py gw window` | fixed window: the boundary burst (`gw bucket` prints this picture too) | 2.5 / 1.3 |

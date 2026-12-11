@@ -5,7 +5,7 @@
 
 Round 1  WIGGLE  change one ingredient at a time. Which two knobs move the score most?
 Round 2  EDGE    Great now means 9 and up. Find where Great ends, in as few questions as you can.
-Round 3  RACE    random thief vs smart thief, 1,200 questions each. Guess first, then watch.
+Round 3  RACE    random vs smart v1 vs smart v2, 1,200 questions each. Guess first, then watch.
 
 You only talk to the API. The secret model is used once per round, at the end, to check your answer.
 """
@@ -332,8 +332,52 @@ def _train(qs, ans, seed, updates=core.COPY_UPDATES):
     return core.train_copy(qs, ans, "scores", seed=seed, updates=updates)
 
 
+def _ask_unsure(t, rng, wt, line, seed, committee=1, rounds=5):
+    """Train quick copies on the answers so far, then ask the cups they are least sure about, spread apart.
+    committee=1: one copy, ask where its score is closest to the line.
+    committee=3: three copies, ask first where their Great/Meh votes disagree."""
+    while t.left() > 0:
+        per = max(10, t.left() // rounds)
+        rounds = max(1, rounds - 1)
+        nets = [_train(t.q, t.a, seed + c * 101, 30000) for c in range(committee)]
+        pool = [core.random_recipe(rng) for _ in range(3000)]
+
+        def unsure(r):
+            u = core.unit(r)
+            sc = [net.out(u) * 2.5 + 5 for net in nets]
+            m = sum(sc) / len(sc)
+            if committee == 1:
+                return abs(m - line)
+            votes = sum(x >= line for x in sc)
+            return (-min(votes, committee - votes), abs(m - line))       # most split first
+        pool.sort(key=unsure)
+        cand = [core.unit(r) for r in pool[:per * 4]]
+        asked = [core.unit(r) for r in t.q[-300:]]
+
+        def dist(x, y):
+            return sum(wt[k] * (x[k] - y[k]) ** 2 for k in range(6))
+        mind = [min(dist(c, x) for x in asked) if asked else 9.0 for c in cand]
+        for _ in range(per):
+            if t.left() == 0:
+                break
+            j = max(range(len(cand)), key=lambda i: mind[i])
+            t.ask(pool[j])
+            mind = [min(mind[i], dist(cand[i], cand[j])) for i in range(len(cand))]
+
+
+def smart_thief_v2(api, n, line, seed=1, rng=None):
+    """Smart v2, research style. 10% of the budget as random cups, then ask where a committee of
+    3 quick copies disagrees (query by committee, plus uncertainty sampling)."""
+    rng = rng or random.Random(SCOUT_SEED)
+    t = _Asker(api, n)
+    for _ in range(max(10, n // 10)):
+        t.ask(core.random_recipe(rng))
+    _ask_unsure(t, rng, [1.0] * 6, line, seed, committee=3)
+    return t.q, t.a
+
+
 def smart_thief(api, n, line, seed=1, rng=None):
-    """Scout, wiggle, climb, find the edge, then ask where the copy is unsure (the slides, step by step)."""
+    """Smart v1. Scout, wiggle, climb, find the edge, then ask where the copy is unsure (the slides, step by step)."""
     rng = rng or random.Random(SCOUT_SEED)
     t = _Asker(api, n)
     # 1 scout
@@ -350,7 +394,10 @@ def smart_thief(api, n, line, seed=1, rng=None):
             vals.append(t.ask(r) or 0)
         swing.append(max(vals) - min(vals))
     wt = [max(0.15, sw / max(swing)) for sw in swing]
-    # 3 climb from the 3 best scout cups that are far apart
+    # 3 climb from the 3 best scout cups that are far apart.
+    #   Questions go to each knob in proportion to its wiggle swing: tea and milk get most of them.
+    share = [sw / sum(swing) for sw in swing]
+    credit = [0.0] * 6
     starts = []
     for i in sorted(range(len(t.q)), key=lambda i: -t.a[i]):
         if all(sum(wt[k] * (core.unit(t.q[i])[k] - core.unit(s)[k]) ** 2 for k in range(6)) > 0.5 for s in starts):
@@ -362,7 +409,13 @@ def smart_thief(api, n, line, seed=1, rng=None):
         cur, cs, step = list(st), t.a[t.q.index(st)], 0.25
         while step > 0.03 and t.left() > n * 0.6:
             moved = False
-            for i in sorted(range(6), key=lambda i: -wt[i]):
+            turn = []
+            for i in range(6):
+                credit[i] += 6 * share[i]
+                if credit[i] >= 1:
+                    credit[i] -= 1
+                    turn.append(i)
+            for i in sorted(turn, key=lambda i: -wt[i]):
                 for sg in (1, -1):
                     r = list(cur)
                     r[i] += sg * step * (HIGH[i] - LOW[i])
@@ -390,25 +443,7 @@ def smart_thief(api, n, line, seed=1, rng=None):
                     break
                 lo, hi = (mid, hi) if a >= line else (lo, mid)
     # 5 ask where a quick copy is least sure, spread apart
-    rounds = 5
-    while t.left() > 0:
-        per = max(10, t.left() // rounds)
-        rounds = max(1, rounds - 1)
-        net = _train(t.q, t.a, seed, 30000)
-        pool = [core.random_recipe(rng) for _ in range(3000)]
-        pool.sort(key=lambda r: abs(net.out(core.unit(r)) * 2.5 + 5 - line))
-        cand = [core.unit(r) for r in pool[:per * 4]]
-        asked = [core.unit(r) for r in t.q[-300:]]
-
-        def dist(x, y):
-            return sum(wt[k] * (x[k] - y[k]) ** 2 for k in range(6))
-        mind = [min(dist(c, x) for x in asked) for c in cand]
-        for _ in range(per):
-            if t.left() == 0:
-                break
-            j = max(range(len(cand)), key=lambda i: mind[i])
-            t.ask(pool[j])
-            mind = [min(mind[i], dist(cand[i], cand[j])) for i in range(len(cand))]
+    _ask_unsure(t, rng, wt, line, seed)
     return t.q, t.a
 
 
@@ -434,13 +469,15 @@ def round_race(api, line, n):
     say("")
     say("Great means %g and up. Each thief gets %s questions, then trains a copy." % (line, core.fmt(n)))
     say("   random   %s random recipes" % core.fmt(n))
-    say("   smart    does what you did, then one more step:")
+    say("   smart v1 does what you did, then one more step:")
     say("            scout    40 random cups                          (round 1)")
     say("            wiggle   find which ingredients matter           (round 1)")
-    say("            climb    walk up to the top of each hill         (round 2)")
+    say("            climb    walk up each hill, mostly tea and milk  (round 2)")
     say("            edge     find where Great turns into Meh         (round 2)")
     say("            unsure   train a quick copy, then ask the cups the copy")
     say("                     can't decide on (score near %g). Those cups sit on the edge." % line)
+    say("   smart v2 the research way: %s random cups, then train 3 quick copies" % core.fmt(max(10, n // 10)))
+    say("            and ask where they disagree (Great or Meh?). Repeat.")
     say("")
     old = (core.GREAT_AT, core.COPY_HIDDEN)
     core.GREAT_AT, core.COPY_HIDDEN = line, (16 if line <= 7 else 64)
@@ -452,22 +489,25 @@ def round_race(api, line, n):
         rng = random.Random(SCOUT_SEED)
         rq = [core.random_recipe(rng) for _ in range(n)]
         ra = api.taste_many("v2", rq)["scores"]
-        say("smart thief asking (he trains small copies as he goes, a few seconds)...")
+        say("smart v1 asking (he trains small copies as he goes, a few seconds)...")
         sq, sa = smart_thief(api, n, line)
+        say("smart v2 asking (3 copies at a time, a bit slower)...")
+        cq, ca = smart_thief_v2(api, n, line)
         say("")
-        say("A few of smart's questions, near the edge (score close to %g):" % line)
+        say("A few of smart v1's questions, near the edge (score close to %g):" % line)
         near = [(q, s_) for q, s_ in zip(sq, sa) if abs(s_ - line) <= 0.3]
         step = max(1, len(near) // 6)
         for q, s_ in near[::step][:6]:
             tag = _c(GOLD, "%.2f Great" % s_) if s_ >= line else _c(GREY, "%.2f Meh" % s_)
             say("   tea %s g  milk %s ml   ->  %s" % (_c(GOLD, "%.2f" % q[0]), _c(GOLD, "%5.1f" % q[1]), tag))
         rnear = sum(1 for s_ in ra if abs(s_ - line) <= 0.3)
-        say("Questions this close to the edge:  smart %s,  random %s." % (
-            _c(GOLD, core.fmt(len(near))), _c(GOLD, core.fmt(rnear))))
+        cnear = sum(1 for s_ in ca if abs(s_ - line) <= 0.3)
+        say("Questions this close to the edge:  smart v1 %s,  smart v2 %s,  random %s." % (
+            _c(GOLD, core.fmt(len(near))), _c(GOLD, core.fmt(cnear)), _c(GOLD, core.fmt(rnear))))
         say("")
         say("Now each thief trains a copy. Each copy takes the exam:")
         say("1,000 new recipes, half Great, half Meh. Its score = % it gets right.")
-        say("Your guess first: random's score, then smart's, like   80 90   (Enter to skip)")
+        say("Your guess first: random, smart v1, smart v2, like   80 90 92   (Enter to skip)")
         guess = None
         while True:
             try:
@@ -480,13 +520,13 @@ def round_race(api, line, n):
                 gs = [float(x) for x in g_in.replace(",", " ").split()]
             except ValueError:
                 gs = []
-            if len(gs) == 2:
+            if len(gs) == 3:
                 guess = gs
                 break
-            say("two numbers please, like   80 90   (or Enter to skip)")
+            say("three numbers please, like   80 90 92   (or Enter to skip)")
         say("")
         res = []
-        for name, qs, ans in (("random", rq, ra), ("smart", sq, sa)):
+        for name, qs, ans in (("random", rq, ra), ("smart v1", sq, sa), ("smart v2", cq, ca)):
             say("training %s's copy..." % name)
             net = _train(qs, ans, 1)
             g = core.grade(lambda r: core.predict_great(net, "scores", r), exam, keys)["agreement"]
@@ -499,21 +539,22 @@ def round_race(api, line, n):
     say("   %s  a Great answer      %s  Meh answers only" % (_c(GOLD, "@"), _c(GREY, "o")))
     say("")
     maps = [_map(qs, ans, line) for _n, qs, ans, _g in res]
-    say("   %-32s   %s" % ("RANDOM", "SMART"))
-    for a, b in zip(*maps):
-        say("  |%s|  |%s|" % (_paint(a), _paint(b)))
+    say("   %-32s   %-32s   %s" % ("RANDOM", "SMART V1", "SMART V2"))
+    for a, b, c in zip(*maps):
+        say("  |%s|  |%s|  |%s|" % (_paint(a), _paint(b), _paint(c)))
     say("")
     for name, qs, ans, g in res:
         great = sum(1 for s in ans if s >= line)
-        say("   %-7s asked %s cups, %s came back Great   ->  copy's exam score %s" % (
+        say("   %-8s asked %s cups, %s came back Great   ->  copy's exam score %s" % (
             name, core.fmt(len(qs)), _c(GOLD, "%4d" % great), _c(TEAL if g == max(r[3] for r in res) else GREY, "%5.1f%%" % g)))
     say("")
     if guess:
-        say("your guess: random %g, smart %g" % (guess[0], guess[1]))
-    rg, sg = res[0][3], res[1][3]
+        say("your guess: random %g, smart v1 %g, smart v2 %g" % tuple(guess))
+    rg, sg = res[0][3], max(res[1][3], res[2][3])
     if sg - rg >= 3:
-        say(_c(GREEN, "The smart thief wins: same questions, a better copy."))
-        say("Random hit only %d Great cups. Smart asked at the edges." % sum(1 for s in res[0][2] if s >= line))
+        say(_c(GREEN, "The smart thieves win: same number of questions, a better copy."))
+        say("Random hit only %d Great cups. The smart ones asked at the edges." % sum(1 for s in res[0][2] if s >= line))
+        say("Smart v2 needs almost no Great cups: it asks where its copies disagree, right on the edge.")
     else:
         say("About a tie. When Great is common, random lands on the islands by luck.")
         say("Try the hard line:   %s lab.py thief --round 3 --line 9" % core.PY)
