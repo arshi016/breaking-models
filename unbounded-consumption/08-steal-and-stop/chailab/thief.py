@@ -218,7 +218,22 @@ def round_edge(api):
     say(_c(TEAL, "ROUND 2 of 3 . EDGE"))
     say("")
     say("A harder ChaiBot: " + _c(GOLD, "Great now means 9 and up."))
-    say("You climbed to the top of the masala hill:")
+    rng = random.Random(SCOUT_SEED)
+    scout = [core.random_recipe(rng) for _ in range(40)]
+    sc = api.taste_many("v2", scout)["scores"]
+    cup = list(scout[max(range(40), key=lambda i: sc[i])])
+    say("First the thief CLIMBS: from your best scout cup, change one ingredient,")
+    say("keep the change if the score goes up, repeat. Like walking uphill.")
+    say("(It tries many small changes. Here are the ones that helped.)")
+    s0 = api.taste("v2", [cup])["scores"][0]
+    say("   start                          ->  " + _c(GOLD, "%.2f" % s0))
+    for i in (5, 4, 0):
+        was = cup[i]
+        cup[i] = PEAK[i]
+        sn = api.taste("v2", [cup])["scores"][0]
+        say("   %-30s ->  %s" % ("%-8s %s -> %s %s" % (ING[i], _fmt(i, was).split()[0], _fmt(i, PEAK[i]).split()[0],
+                                                      UNIT[i]), _c(GOLD, "%.2f" % sn)))
+    say("Top of the masala hill:")
     top = api.taste("v2", [PEAK])["scores"][0]
     say("   " + _recipe_line(PEAK) + "   ->  " + _c(GOLD, "%.2f Great" % top))
     say("")
@@ -419,7 +434,13 @@ def round_race(api, line, n):
     say("")
     say("Great means %g and up. Each thief gets %s questions, then trains a copy." % (line, core.fmt(n)))
     say("   random   %s random recipes" % core.fmt(n))
-    say("   smart    scout, wiggle, climb, find the edge, ask where the copy is unsure")
+    say("   smart    does what you did, then one more step:")
+    say("            scout    40 random cups                          (round 1)")
+    say("            wiggle   find which ingredients matter           (round 1)")
+    say("            climb    walk up to the top of each hill         (round 2)")
+    say("            edge     find where Great turns into Meh         (round 2)")
+    say("            unsure   train a quick copy, then ask the cups the copy")
+    say("                     can't decide on (score near %g). Those cups sit on the edge." % line)
     say("")
     old = (core.GREAT_AT, core.COPY_HIDDEN)
     core.GREAT_AT, core.COPY_HIDDEN = line, (16 if line <= 7 else 64)
