@@ -1,22 +1,19 @@
-"""gateway.py: the gateway you build in step 'gw'. Pure logic: it never touches a socket or the server.
+"""gateway.py: the chaukidar (guard) that sits in front of ChaiBot. Pure logic, no network.
 
-One Gateway object sits in front of the model. For every request it answers two questions:
-    check()   BEFORE the model call: may this request go through?   -> a Verdict
-    settle()  AFTER the model call:  what did it really cost?
-    shape()   what is the thief allowed to SEE in the answer?
-The same object runs inside the week simulation (virtual clock) and in front of the live server
-(real clock). `now` is always "seconds since start".
+For every request:
+    check()   BEFORE the model runs: may this request go through?   -> a Verdict
+    settle()  AFTER the model ran:   book what it really cost
+    shape()   what the caller is allowed to SEE in the answer
 
-The lines that carry each lesson sit between  # STEP <name> BEGIN / END  markers.
-Show them with:  python3 lab.py gw <name> --show-code      (Windows: py lab.py gw <name> --show-code)
+`now` is always "seconds since the start of the week".
 """
 import random
 from collections import defaultdict
 
-from . import core
+import chai
 
-# ILLUSTRATION: price per token = PRICE_PER_MTOK / 1,000,000. A number chosen for this lab, not a quoted price.
-PRICE_PER_TOKEN = core.PRICE_PER_MTOK / 1e6
+# ILLUSTRATION dollars per token (a lab constant, not a real price).
+PRICE_PER_TOKEN = chai.PRICE_PER_MTOK / 1e6
 # ILLUSTRATION of billing-data lag: an alert built on billing data arrives hours late
 # (Part 2 showed real lags from minutes to a day).
 BILLING_LAG_S = 6 * 3600
@@ -38,7 +35,6 @@ PRESETS["leakless"] = dict(PRESETS["pool"], leak="labels")
 PRESETS["detect"] = dict(PRESETS["leakless"], detect=_DETECT)
 
 
-# STEP none BEGIN
 class Request(object):
     """What the gateway knows about one call, before it runs."""
     __slots__ = ("key", "tier", "endpoint", "items", "tokens", "session", "fingerprint", "recipes")
@@ -64,10 +60,8 @@ class Verdict(object):
         self.reason = reason
         self.retry_after = retry_after
         self.reserved = reserved        # dollars held back for this call until settle()
-# STEP none END
 
 
-# STEP bucket BEGIN
 class TokenBucket(object):
     """The interview question. A bucket holds `capacity`; it refills `refill` per second; a call takes n out."""
 
@@ -88,15 +82,9 @@ class TokenBucket(object):
             self.level -= n
             return 0
         return int((n - self.level) / self.rate) + 1    # 3. else: how long until there is enough (whole seconds)
-# STEP bucket END
 
 
 # ---------------------------------------------------------------- the detector's idea of "normal"
-def honest_recipe(rng):
-    """What an honest cafe asks: a recipe near one of the two good zones (core.honest_recipe)."""
-    return core.honest_recipe(rng)
-
-
 _BAND = []
 
 
@@ -104,9 +92,9 @@ def normal_band():
     """Per ingredient: the 1st and 99th percentile of 5,000 honest recipes (Random(4242)). Computed once."""
     if not _BAND:
         rng = random.Random(4242)
-        rows = [honest_recipe(rng) for _ in range(5000)]
+        rows = [chai.honest_recipe(rng) for _ in range(5000)]
         band = []
-        for i in range(core.D):
+        for i in range(chai.D):
             col = sorted(r[i] for r in rows)
             band.append((col[50], col[4949]))        # index 50 = 1st percentile, 4949 = 99th
         _BAND.append(band)
@@ -116,13 +104,12 @@ def normal_band():
 def is_weird(recipe):
     """True if any ingredient sits outside what honest customers ever ask for."""
     band = normal_band()
-    for i in range(core.D):
+    for i in range(chai.D):
         if recipe[i] < band[i][0] or recipe[i] > band[i][1]:
             return True
     return False
 
 
-# STEP breaker BEGIN
 class Breaker(object):
     """Circuit breaker for ONE agent session. closed = flowing, open = refusing, half = one trial call."""
 
@@ -175,18 +162,12 @@ class Breaker(object):
             self._open(now, why)
             return int(self.until - now) + 1
         return None
-# STEP breaker END
 
 
 class Gateway(object):
     def __init__(self, config, price_per_token=PRICE_PER_TOKEN):
         self.cfg = config
         self.price = price_per_token
-        self.preset = None
-        for name in ORDER:                      # so /health can say which preset this is
-            if PRESETS[name] == config:
-                self.preset = name
-        self.name = self.preset
         self.window = {}                        # key -> (minute, count)
         self.buckets = {}                       # key -> TokenBucket (counts calls)
         self.tbuckets = {}                      # key -> TokenBucket (counts tokens)
@@ -220,7 +201,6 @@ class Gateway(object):
         if key in self.banned:                                      # 1. a banned key stays banned
             return Verdict(False, self.banned[key])
 
-        # STEP breaker BEGIN
         if "breaker" in cfg and req.session:                        # 2. is this agent run stuck in a loop?
             b = self.breakers.get(req.session)
             if b is None:
@@ -231,9 +211,7 @@ class Gateway(object):
             b.notes = []
             if wait:
                 return Verdict(False, "breaker", wait)
-        # STEP breaker END
 
-        # STEP window BEGIN
         if "window_per_min" in cfg:                                 # 3. fixed window: N per clock minute
             minute, count = self.window.get(key, (-1, 0))
             minute_now = int(now // 60)
@@ -242,9 +220,7 @@ class Gateway(object):
             if count >= cfg["window_per_min"]:
                 return Verdict(False, "rate", 60 - int(now % 60))
             self.window[key] = (minute_now, count + 1)              # ... so 60 at :59 and 60 at :00 both pass
-        # STEP window END
 
-        # STEP bucket BEGIN
         if "bucket" in cfg:                                         # 4. token bucket per key: counts CALLS
             capacity, refill = cfg["bucket"]
             b = self.buckets.get(key)
@@ -253,9 +229,7 @@ class Gateway(object):
             wait = b.take(now, 1)
             if wait:
                 return Verdict(False, "rate", wait)
-        # STEP bucket END
 
-        # STEP tokens BEGIN
         if "tbucket" in cfg:                                        # 4b. a second bucket counts TOKENS (what costs money)
             capacity, refill = cfg["tbucket"]
             if req.tokens > capacity:
@@ -266,11 +240,9 @@ class Gateway(object):
             wait = tb.take(now, req.tokens)
             if wait:
                 return Verdict(False, "rate", wait)
-        # STEP tokens END
 
         est = req.tokens * self.price                               # what this call is expected to cost
         reserved = 0.0
-        # STEP cap BEGIN
         if "cap_usd" in cfg and cfg.get("cap_mode") == "block":     # 5. spending cap that BLOCKS
             reserve = cfg.get("cap_reserve", True)                  # False = the buggy check-then-spend
             held = self.spent[key] + (self.reserved[key] if reserve else 0.0)
@@ -279,10 +251,8 @@ class Gateway(object):
             if reserve:
                 self.reserved[key] += est                           # reserve now, settle after the call
                 reserved = est
-        # STEP cap END
 
         pooled = 0
-        # STEP pool BEGIN
         if "free_pool_tokens_per_day" in cfg and req.tier == "free":    # 6. ONE budget for all free accounts
             day = int(now // 86400)
             if day != self.pool_day:
@@ -294,9 +264,7 @@ class Gateway(object):
                 return self._deny(req, reserved, pooled, "pool", 86400 - int(now % 86400))
             self.pool_used += req.tokens
             pooled = req.tokens
-        # STEP pool END
 
-        # STEP detect BEGIN
         if "detect" in cfg and req.recipes:                         # 7. look at WHAT is asked, not how often
             d = cfg["detect"]
             seen = self.seen.setdefault(key, [0, 0])                # [recipes seen, weird ones]
@@ -317,37 +285,25 @@ class Gateway(object):
                 return self._deny(req, reserved, pooled, reason)
             seen[0] += len(req.recipes)
             seen[1] += weird
-        # STEP detect END
 
         return Verdict(True, "ok", None, reserved)
 
     def settle(self, req, verdict, actual_tokens, now):
         """AFTER the call: the reservation becomes real spend."""
         actual = actual_tokens * self.price
-        # STEP cap BEGIN
         if verdict.reserved:
             self.reserved[req.key] -= verdict.reserved      # the promise is over ...
         self.spent[req.key] += actual                       # ... the real spend is booked
-        # STEP cap END
         if req.session and req.session in self.breakers:
             self.breakers[req.session].usd += actual
         cfg = self.cfg
-        # STEP alert BEGIN
         if cfg.get("cap_mode") == "alert" and req.key not in self.alerted:
             if self.spent[req.key] > cfg["cap_usd"]:
                 self.alerted.add(req.key)       # an alert never stops anything, and it arrives late:
                 self.event(now + BILLING_LAG_S, "alert", req.key, "spend over the cap (billing data is hours late)")
-        # STEP alert END
 
     def shape(self, req, response):
         """What the caller gets to see. Leakless mode drops the scores and keeps only the labels."""
-        # STEP leakless BEGIN
         if self.cfg.get("leak") == "labels" and req.endpoint == "/v2/taste" and "scores" in response:
             return dict((k, v) for k, v in response.items() if k != "scores")
-        # STEP leakless END
         return response
-
-
-def make_gateway(preset, price_per_token=PRICE_PER_TOKEN):
-    """A Gateway for a named preset (ORDER). Used by the simulation and by the live proxy."""
-    return Gateway(PRESETS[preset], price_per_token)

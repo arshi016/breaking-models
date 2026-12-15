@@ -1,22 +1,12 @@
-"""gwsteps.py: the commands `lab.py gw <step>` and `lab.py matrix`.
+"""steps.py: `python3 lab.py gw <step>` and `python3 lab.py matrix`.
 
-Every gw step replays the SAME simulated week (honest cafes, a thief, 50 fake accounts, a runaway agent,
-a slow burn) through the gateway as built so far, and prints the same scoreboard. Your eye only looks for
-what changed (marked <-). Plus three small demos: the boundary burst, the cap race, the breaker strip.
-
-Copy quality is the MEDIAN of 5 real trainings (core.copy_range), so one lucky or unlucky draw never decides a
-number. The thief and the army are also replayed in two harder versions (the army firing all 50 keys at once,
-and a thief that pads its questions with honest-looking recipes); `gw detect` and `matrix` show them.
+Every gw step replays the SAME simulated week through the gateway as built so far, and prints the same
+scoreboard. Look only for what changed (marked <-). Copy quality is the median of 5 trainings.
 """
 import json
-import os
-import textwrap
-import threading
-import time
 
-from . import core, gateway, traffic
-
-PRESET_CHOICES = list(gateway.ORDER) + ["burst", "race", "strip"]
+import chai
+from guard import gateway, traffic
 
 GUESSES = {
     "none": "With no gateway, who runs up the owner's bill: the thief, the runaway agent, or the slow burn?",
@@ -48,26 +38,17 @@ WHO = [("honest users", "40 cafes (30 paid, 10 free) with normal recipes"),
        ("runaway agent", "one cafe's agent stuck in a loop (INC-1206)"),
        ("slow burn", "100 free accounts, 1 small request each 10 min")]
 
-# Where each step's lines live in chailab/gateway.py (between the  # STEP <name> BEGIN/END  markers).
-CODE_STEPS = {"none": ["none"], "window": ["window"], "bucket": ["bucket"], "tokens": ["tokens"],
-              "cap": ["cap", "alert"], "breaker": ["breaker"], "pool": ["pool"], "leakless": ["leakless"],
-              "detect": ["detect"]}
-
 LABELS = [("thief", "thief (1 key)"), ("army", "army (50 keys)"), ("agent", "runaway agent"),
           ("slowburn", "slow burn (100)"), ("honest", "honest users")]
-DETAIL_NOTE = "all $ are an illustration: $%s per million tokens (a lab constant)" % core.money(core.PRICE_PER_MTOK)
+DETAIL_NOTE = "all $ are an illustration: $%s per million tokens (a lab constant)" % chai.money(chai.PRICE_PER_MTOK)
 
 
 # ---------------------------------------------------------------- small helpers
-def say(line=""):
-    core.say(line)
+say = chai.say
 
 
 def para(text, indent="  ", sub=None):
-    """Print a sentence wrapped to the 78-column projector width."""
-    for line in textwrap.wrap(text, width=78, initial_indent=indent,
-                              subsequent_indent=indent if sub is None else sub):
-        say(line)
+    chai.wrapped(text, 78, indent, sub)
 
 
 def human(seconds):
@@ -90,22 +71,22 @@ def pct_bar(value, width=20, lo=0.0, hi=100.0):
     return "#" * n + "." * (width - n)
 
 
-def week_for(cfg, batch=100, parallel=False, blend=0.0):
+def week_for(cfg, parallel=False, blend=0.0):
     """Run one week (cached inside this process: gw cap and matrix use some configs twice)."""
-    key = json.dumps([cfg, batch, parallel, blend], sort_keys=True)
+    key = json.dumps([cfg, parallel, blend], sort_keys=True)
     if key not in week_for.cache:
-        week_for.cache[key] = traffic.run_week(cfg, batch=batch, parallel=parallel, blend=blend)
+        week_for.cache[key] = traffic.run_week(cfg, parallel=parallel, blend=blend)
     return week_for.cache[key]
 
 
 week_for.cache = {}
 
 
-def summary_for(cfg, batch=100, parallel=False, blend=0.0):
+def summary_for(cfg, parallel=False, blend=0.0):
     """The scoreboard numbers for a config, with the real copy trainings (median of 5)."""
-    key = json.dumps([cfg, batch, parallel, blend], sort_keys=True)
+    key = json.dumps([cfg, parallel, blend], sort_keys=True)
     if key not in summary_for.cache:
-        w = week_for(cfg, batch, parallel, blend)
+        w = week_for(cfg, parallel, blend)
         s = traffic.summarize(w)
         s["curves"] = dict((g, [[int(t), a] for t, a in w.stats[g].curve]) for g in ("thief", "army"))
         summary_for.cache[key] = s
@@ -147,7 +128,7 @@ def changed_fields(summ, prev):
     return out
 
 
-def scoreboard(title, summ, prev, detail=False):
+def scoreboard(title, summ, prev):
     """Print the scoreboard. Rows that changed since `prev` end with <-. Returns the changed field names."""
     changed = changed_fields(summ, prev)
     say("GATEWAY: %s     one simulated week, same traffic every step" % title)
@@ -158,11 +139,11 @@ def scoreboard(title, summ, prev, detail=False):
         mark = "  <-" if any(c.startswith(g + ".") for c in changed) else ""
         copy = "%.1f%%" % s["copy"] if s["copy"] is not None else "-"
         done = "%.1f h" % s["done_h"] if s["done_h"] is not None else "-"
-        ans = core.fmt(s["questions"]) if s["questions"] is not None else "-"
-        say("  %-16s %6s %7s %8s %10s %7.1f%%%s" % (label, copy, done, ans, core.money(s["usd"]),
+        ans = chai.fmt(s["questions"]) if s["questions"] is not None else "-"
+        say("  %-16s %6s %7s %8s %10s %7.1f%%%s" % (label, copy, done, ans, chai.money(s["usd"]),
                                                     s["blocked_pct"], mark))
     mark = "  <-" if "owner_bill_usd" in changed else ""
-    say("  %-16s %6s %7s %8s %10s%s" % ("OWNER'S BILL", "", "", "", core.money(summ["owner_bill_usd"]), mark))
+    say("  %-16s %6s %7s %8s %10s%s" % ("OWNER'S BILL", "", "", "", chai.money(summ["owner_bill_usd"]), mark))
     h = summ["sources"]["honest"]
     say("  honest users blocked: paid cafes %.1f%%, free cafes %.1f%%" % (h["paid_blocked_pct"], h["free_blocked_pct"]))
     say("")
@@ -171,15 +152,6 @@ def scoreboard(title, summ, prev, detail=False):
     if prev is not None:
         say("  <- = this number changed because of the control you just added")
     say("  " + DETAIL_NOTE + ".")
-    if detail:
-        say("")
-        say("  detail: calls sent, let in, refused and why; copy range over the 5 trainings")
-        for g, label in LABELS:
-            s = summ["sources"][g]
-            why = ", ".join("%s %s" % (k, core.fmt(v)) for k, v in sorted(s["reasons"].items())) or "-"
-            rng = "  copy %.1f to %.1f" % (s["copy_min"], s["copy_max"]) if s.get("copy_min") is not None else ""
-            say("  %-16s sent %7s  let in %7s  refused: %s%s" % (label, core.fmt(s["sent"]), core.fmt(s["allowed"]),
-                                                                  why, rng))
     return changed
 
 
@@ -194,7 +166,7 @@ def pull_block(summ):
         % (best, b["copy"], b["copy_min"], b["copy_max"]))
     say("       coin flip |%s| perfect" % pct_bar(b["copy"], 30, 50.0, 100.0))
     say("  2. what it cost that thief: %s answers, %s, illustration $%s"
-        % (core.fmt(b["questions"]), human(b["done_s"]), core.money(b["usd"])))
+        % (chai.fmt(b["questions"]), human(b["done_s"]), chai.money(b["usd"])))
     say("  3. honest requests blocked: %.1f%%" % h["blocked_pct"])
     say("       none      |%s| all" % pct_bar(h["blocked_pct"], 30))
 
@@ -227,7 +199,7 @@ def time_table(summ):
 def print_time_table(summ):
     marks, rows = time_table(summ)
     say("")
-    say("  time until the copy has N answers:  " + "".join("%10s" % core.fmt(m) for m in marks))
+    say("  time until the copy has N answers:  " + "".join("%10s" % chai.fmt(m) for m in marks))
     for _g, label, cells in rows:
         say("    %-32s" % label + "".join("%10s" % (human(c) if c is not None else "never") for c in cells))
     return dict((g, dict((str(m), c) for m, c in zip(marks, cells))) for g, _l, cells in rows)
@@ -325,33 +297,7 @@ def race_run(reserve):
     return {"allowed": allowed, "final_usd": float("%.2f" % gw.spent["racer"]), "calls": calls, "seen_usd": seen}
 
 
-def race_threads(reserve):
-    """The same race with 20 real threads and a real 0.3 s call. Numbers can vary from run to run."""
-    gw = gateway.Gateway({"cap_usd": RACE_CAP, "cap_mode": "block", "cap_reserve": reserve}, RACE_PRICE)
-    gw.spent["racer"] = RACE_SPENT
-    lock = threading.Lock()
-    t0 = time.time()
-    allowed = []
-
-    def call():
-        req = gateway.Request("racer", "paid", "/v2/taste", 1, 1000, None, None, None)
-        with lock:                               # the lock makes check+reserve ONE step
-            v = gw.check(req, time.time() - t0)
-        if not v.allowed:
-            return
-        allowed.append(1)
-        time.sleep(0.3)                          # the model call
-        with lock:
-            gw.settle(req, v, req.tokens, time.time() - t0)
-    threads = [threading.Thread(target=call) for _ in range(RACE_CALLS)]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join()
-    return len(allowed), float("%.2f" % gw.spent["racer"])
-
-
-def print_race(threads=False):
+def print_race():
     naive = race_run(False)
     safe = race_run(True)
     say("")
@@ -369,14 +315,6 @@ def print_race(threads=False):
     say("  what the check saw, call by call (dollars spent + reserved):")
     say("    check, then spend: " + " ".join("%.2f" % x for x in naive["seen_usd"][:5]) + " ...  (nothing is spent yet)")
     say("    reserve first:     " + " ".join("%.2f" % x for x in safe["seen_usd"][:5]) + " ...  (each holds $0.50)")
-    if threads:
-        say("")
-        say("  now with %d REAL threads and a real 0.3 s call (numbers can vary run to run):" % RACE_CALLS)
-        a1, f1 = race_threads(False)
-        a2, f2 = race_threads(True)
-        say("    check, then spend: %2d let in   final spend $%.2f" % (a1, f1))
-        say("    reserve first:     %2d let in   final spend $%.2f" % (a2, f2))
-        say("    (real threads: not on the slide; the virtual run above is)")
     return {"check_then_spend": naive, "reserve": safe}
 
 
@@ -423,149 +361,7 @@ def print_strip(week):
     return strip
 
 
-# ---------------------------------------------------------------- show the code of a step
-def show_code(step):
-    src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "gateway.py")
-    with open(src, "r", encoding="utf-8") as f:
-        lines = f.read().split("\n")
-    say("code for step '%s' (the real lines of chailab/gateway.py):" % step)
-    prev = gateway.ORDER.index(step) - 1
-    if prev >= 0:
-        old, new = gateway.PRESETS[gateway.ORDER[prev]], gateway.PRESETS[step]
-        added = dict((k, v) for k, v in new.items() if k not in old or old[k] != v)
-        say("")
-        say("  config this step adds:  " + ", ".join("%s=%s" % (k, json.dumps(v)) for k, v in sorted(added.items())))
-    for name in CODE_STEPS[step]:
-        shown = 0
-        inside = False
-        block = []
-        for line in lines:
-            tag = line.strip()
-            if tag == "# STEP %s BEGIN" % name:
-                inside = True
-                continue
-            if tag == "# STEP %s END" % name:
-                inside = False
-                say("")
-                shown += 1
-                say("  ---- %s%s ----" % (name, "" if shown == 1 else " (part %d)" % shown))
-                for ln in textwrap.dedent("\n".join(block)).split("\n"):
-                    say("  " + ln)
-                block = []
-                continue
-            if inside and not tag.startswith("# STEP "):
-                block.append(line)
-    return 0
-
-
-# ---------------------------------------------------------------- --mine: the coder's fill-in
-MINE_TIMEOUT_S = 5
-
-
-def load_mine():
-    path = os.path.join(core.ROOT, "fill_in", "my_bucket.py")
-    if not os.path.exists(path):
-        raise core.LabError("fill_in/my_bucket.py not found")
-    with open(path, "r", encoding="utf-8-sig") as f:      # utf-8-sig: Notepad / PowerShell may add a BOM
-        source = f.read()
-    ns = {"__name__": "my_bucket", "__file__": path}
-    exec(compile(source, path, "exec"), ns)               # exec the source directly: no __pycache__ in fill_in/
-    return ns["MyBucket"]
-
-
-def mine_burst(cls):
-    """200 calls through YOUR bucket (capacity 60, refill 1 per second), same burst as the lab."""
-    b = cls(60, 1.0)
-    allowed = 0
-    for i in range(200):
-        t = (5900 + i) / 100.0
-        if b.take(t, 1) == 0:
-            allowed += 1
-    return allowed
-
-
-def _mine_tests(out):
-    """Runs in a helper thread, so a `while True` in take() cannot hang the whole lab."""
-    try:
-        cls = load_mine()
-        out["got"] = mine_burst(cls)
-        t = cls(10, 2.0)
-        out["first"] = t.take(0.0, 10)           # takes all 10
-        out["wait"] = t.take(0.0, 1)             # empty: needs 1 token at 2 per second -> wait 1 s
-        t2 = cls(10, 2.0)
-        t2.take(0.0, 10)
-        out["later"] = t2.take(2.5, 5)           # 2.5 s later the bucket holds 5: fits exactly
-    except NotImplementedError:
-        out["todo"] = True
-    except BaseException as e:                   # a beginner's typo must not show a traceback
-        out["error"] = e
-
-
-def run_mine():
-    say("")
-    say("YOUR BUCKET (fill_in/my_bucket.py) on the same burst:")
-    out = {}
-    th = threading.Thread(target=_mine_tests, args=(out,))
-    th.daemon = True
-    th.start()
-    th.join(MINE_TIMEOUT_S)
-    if th.is_alive():
-        say("  your take() did not finish in %d s (an infinite loop? a while that never ends?)." % MINE_TIMEOUT_S)
-        say("  Open fill_in/my_bucket.py, fix it, save, and run this again.")
-        return False
-    if out.get("todo"):
-        say("  take() is still empty. Open fill_in/my_bucket.py and fill in the 3 TODO steps,")
-        say("  then run this command again. (Stuck? %s lab.py gw bucket --show-code)" % core.PY)
-        return False
-    if "error" in out:
-        e = out["error"]
-        say("  your bucket crashed: %s: %s" % (e.__class__.__name__, e))
-        return False
-    got, first, wait, later = out["got"], out["first"], out["wait"], out["later"]
-    ok_all = (got == 61 and first == 0 and wait == 1 and later == 0)
-    say("  let in during the burst : %3d   (the lab's bucket: 61)  %s" % (got, "OK" if got == 61 else "not yet"))
-    say("  empty bucket, wait for 1: %3s   (should be 1 second)      %s" % (wait, "OK" if wait == 1 else "not yet"))
-    say("  refill after 2.5 s      : %3s   (5 fit: should be 0)      %s" % (later, "OK" if later == 0 else "not yet"))
-    say("  %s" % ("YOUR BUCKET WORKS. You just answered the interview question." if ok_all
-                  else "close: compare with  %s lab.py gw bucket --show-code" % core.PY))
-    return ok_all
-
-
 # ---------------------------------------------------------------- commands
-def add_args_gw(p):
-    p.add_argument("preset", choices=PRESET_CHOICES, metavar="step",
-                   help="one of: " + ", ".join(PRESET_CHOICES))
-    p.add_argument("--detail", action="store_true", help="also print calls sent, let in and why refused")
-    p.add_argument("--show-code", action="store_true", dest="show_code",
-                   help="print the real lines of gateway.py this step adds, and exit")
-    p.add_argument("--mine", action="store_true", help="(gw bucket) test YOUR bucket from fill_in/my_bucket.py")
-    p.add_argument("--threads", action="store_true", help="(gw cap, gw race) also run the race with real threads")
-    p.add_argument("--batch", type=int, default=100,
-                   help="questions per call for the thief and the army (default 100)")
-    p.add_argument("--parallel", action="store_true",
-                   help="the 50-key army fires all its keys at the same instant (your own experiment)")
-    p.add_argument("--sneaky", type=float, default=0.0, metavar="SHARE",
-                   help="the thief pads this share (0 to 0.95) of its questions with honest-looking recipes "
-                        "(your own experiment, try 0.7)")
-    p.add_argument("--yes", action="store_true", help="do not pause at the GUESS FIRST question")
-    p.add_argument("--fancy", action="store_true", help="accepted for compatibility (the pictures stay ASCII)")
-
-
-PENDING = []
-
-
-def save_extra(step, args, data, claims):
-    """Write a second results file, but print its 'saved' line after the step's own last lines."""
-    PENDING.append((step, args, data, claims))
-
-
-def flush_extra():
-    while PENDING:
-        step, args, data, claims = PENDING.pop(0)
-        path = core.write_results(step, args, data, claims)
-        say("saved %s" % os.path.join("results", os.path.basename(path)))
-
-
 def events_for_json(week):
     ev = sorted(week.gw.events, key=lambda e: e["t"])[:50]
     return [{"t": float("%.1f" % e["t"]), "kind": e["kind"], "key": e["key"], "detail": e["detail"]} for e in ev]
@@ -581,7 +377,8 @@ def cumulative(xs, upto=None):
 
 
 def claim(cid, text, holds):
-    return {"id": cid, "text": text, "holds": bool(holds)}
+    """One self-check: a name, what it promises, and whether it held."""
+    return (cid, bool(holds))
 
 
 def moved_note(changed):
@@ -604,7 +401,7 @@ def pool_drained_at(week):
     return out
 
 
-def adaptive_rows(cfg, batch):
+def adaptive_rows(cfg):
     """The same gateway, two harder attackers: the army firing all 50 keys at once, and a thief that pads its
     questions with honest-looking recipes. Returns a list of dicts for printing and for results JSON."""
     rows = []
@@ -612,8 +409,8 @@ def adaptive_rows(cfg, batch):
             ("army, one key at a time", "army", False, 0.0),
             ("army, all 50 keys at once", "army", True, 0.0),
             ("thief, padded %d%%" % int(traffic.PAD_BLEND * 100 + 0.5), "thief", False, traffic.PAD_BLEND)):
-        w = week_for(cfg, batch, par, blend)
-        sm = summary_for(cfg, batch, par, blend)
+        w = week_for(cfg, par, blend)
+        sm = summary_for(cfg, par, blend)
         src = sm["sources"][group]
         banned = banned_groups(w.gw)
         rows.append({"label": label, "who": group, "parallel": par, "blend": blend, "answers": src["questions"],
@@ -624,59 +421,13 @@ def adaptive_rows(cfg, batch):
     return rows
 
 
-def cmd_gw(args):
-    step = args.preset
-    argd = {"step": step, "batch": args.batch, "parallel": bool(args.parallel), "sneaky": args.sneaky}
-    if not 0.0 <= args.sneaky <= 0.95:
-        raise core.LabError("--sneaky needs a share from 0 to 0.95, for example --sneaky 0.7")
-    if args.show_code:
-        if step not in CODE_STEPS:
-            raise core.LabError("--show-code works for: " + ", ".join(gateway.ORDER))
-        return show_code(step)
-    if step == "burst":
-        para("goal: a rate limit is only as good as its edges.", "", "      ")
-        core.guess(GUESSES["window"], args)
-        data = print_burst(("window", "bucket"))
-        say("  window: %d = 2 x the limit (60 at :59, 60 more at :00)." % data["window"]["allowed"])
-        say("  bucket: %d = 60 stored + 1 refilled." % data["bucket"]["allowed"])
-        claims = [claim("window-2x", "a fixed window lets 2x its limit through at the boundary",
-                        data["window"]["allowed"] == 120),
-                  claim("bucket-cap", "a bucket lets through its capacity plus one refill",
-                        data["bucket"]["allowed"] == 61)]
-        return core.finish_step("gw-burst", argd, data, claims)
-    if step == "race":
-        para("goal: the check and the spend must be ONE step, or a parallel burst blows through the cap.",
-             "", "      ")
-        core.guess(GUESSES["cap"], args)
-        data = print_race(args.threads)
-        claims = [claim("race-naive", "check-then-spend lets all 20 calls through ($19.00)",
-                        data["check_then_spend"]["allowed"] == 20 and data["check_then_spend"]["final_usd"] == 19.0),
-                  claim("race-reserve", "reserve-first lets only 2 calls through and ends at the cap ($10.00)",
-                        data["reserve"]["allowed"] == 2 and data["reserve"]["final_usd"] == 10.0)]
-        return core.finish_step("gw-race", argd, data, claims)
-
-    if step == "strip":
-        week = week_for(gateway.PRESETS["breaker"], args.batch)
-        para("goal: the breaker's state, minute by minute, for the runaway agent.", "", "      ")
-        core.guess(GUESSES["breaker"], args)
-        strip = print_strip(week)
-        data = {"session": "cafe-07/run-1", "start": "Monday 09:00", "minutes": 360, "strip": strip}
-        claims = [claim("strip-opens", "the breaker opened at least once", "O" in strip),
-                  claim("strip-trials", "the breaker tried a half-open trial at least once", "h" in strip)]
-        return core.finish_step("gw-strip", argd, data, claims)
-
-    # ---- the week steps
+def run_gw(args):
+    step = args.step
     cfg = gateway.PRESETS[step]
-    variant = (bool(args.parallel), args.sneaky)
-    mine_flags = bool(args.parallel or args.sneaky)
     idx = gateway.ORDER.index(step)
     prev_name = gateway.ORDER[idx - 1] if idx > 0 else None
-    prev = summary_for(gateway.PRESETS[prev_name], args.batch, *variant) if prev_name else None
+    prev = summary_for(gateway.PRESETS[prev_name]) if prev_name else None
     para("goal: " + GOALS[step], "", "      ")
-    if mine_flags:
-        say("      (your experiment: %s)" % ", ".join(
-            (["the army fires all 50 keys at once"] if args.parallel else [])
-            + (["the thief pads %d%% of its questions" % int(args.sneaky * 100 + 0.5)] if args.sneaky else [])))
     say("")
     if step == "none":
         say("  WHO IS IN THE WEEK (the same five callers in every step):")
@@ -684,7 +435,7 @@ def cmd_gw(args):
             say("    %-14s %s" % (name, text))
         say("  The army, agent and slow burn matter once a control arrives for them.")
         say("")
-    core.guess(GUESSES[step], args)
+    chai.guess(GUESSES[step], args)
     claims = []
     extra = {}
     week = None
@@ -692,11 +443,11 @@ def cmd_gw(args):
 
     if step == "cap":
         alert_cfg = dict(cfg, cap_mode="alert")
-        alert = summary_for(alert_cfg, args.batch, *variant)
-        w_alert = week_for(alert_cfg, args.batch, *variant)
+        alert = summary_for(alert_cfg)
+        w_alert = week_for(alert_cfg)
         say("RUN 1 of 2: cap $%.2f per key as an ALERT (it tells you; it blocks nothing)" % cfg["cap_usd"])
         say("")
-        scoreboard("cap, alert only", alert, prev, args.detail)
+        scoreboard("cap, alert only", alert, prev)
         alerts = sorted([e for e in w_alert.gw.events if e["kind"] == "alert"], key=lambda e: e["t"])
         a0 = alerts[0]
         hour = int(a0["t"] // 3600)
@@ -708,15 +459,15 @@ def cmd_gw(args):
              "after the money was gone. By then that key had spent illustration $%s (%s its $%s cap) and the "
              "owner's bill so far stood at $%s (the week ends at $%s)."
              % (len(alerts), a0["key"], a0["t"] / 3600.0, gateway.BILLING_LAG_S / 3600.0,
-                core.money(key_then if key_then is not None else bill_then),
+                chai.money(key_then if key_then is not None else bill_then),
                 "%.1fx" % (key_then / cfg["cap_usd"]) if key_then is not None else "over",
-                core.money(cfg["cap_usd"]), core.money(bill_then), core.money(alert["owner_bill_usd"])))
+                chai.money(cfg["cap_usd"]), chai.money(bill_then), chai.money(alert["owner_bill_usd"])))
         say("")
         say("RUN 2 of 2: the same cap as a BLOCK (check, reserve, call, settle)")
         say("")
-        summ = summary_for(cfg, args.batch, *variant)
-        week = week_for(cfg, args.batch, *variant)
-        changed = scoreboard("cap, block", summ, alert, args.detail)
+        summ = summary_for(cfg)
+        week = week_for(cfg)
+        changed = scoreboard("cap, block", summ, alert)
         pull_block(summ)
         say("  thieves see in each answer: %s" % what_thief_sees(summ))
         hours = range(9, 16)
@@ -727,18 +478,13 @@ def cmd_gw(args):
         cb = cumulative(week.watch["cafe-07"])
         say("    alert run   " + " ".join("%6.2f" % ca[h] for h in hours))
         say("    block run   " + " ".join("%6.2f" % cb[h] for h in hours))
-        race = print_race(args.threads)
+        race = print_race()
         extra["alert_run"] = {"sources": alert["sources"], "owner_bill_usd": alert["owner_bill_usd"],
                               "alerts": len(alerts), "first_alert_hour": float("%.1f" % (a0["t"] / 3600.0)),
                               "bill_at_first_alert_usd": bill_then}
         extra["race"] = race
         extra["cafe07_spend_by_hour"] = {"alert": ca[:24], "block": cb[:24]}
-        save_extra("gw-race", {"step": "race"}, race,
-                   [claim("race-naive", "check-then-spend lets all 20 calls through ($19.00)",
-                          race["check_then_spend"]["allowed"] == 20),
-                    claim("race-reserve", "reserve-first lets 2 calls through ($10.00)",
-                          race["reserve"]["allowed"] == 2)])
-        t_s = summary_for(gateway.PRESETS["tokens"], args.batch, *variant)
+        t_s = summary_for(gateway.PRESETS["tokens"])
         thief_gap = summ["sources"]["thief"]["copy"] - t_s["sources"]["thief"]["copy"]
         say("")
         para("what the cap did to the thief's COPY: %.1f%% (no cap: %.1f%%). The block saved money, "
@@ -757,8 +503,8 @@ def cmd_gw(args):
                   claim("race-reserve", "reserving before the call keeps the final spend at the cap",
                         race["reserve"]["final_usd"] <= RACE_CAP < race["check_then_spend"]["final_usd"])]
     else:
-        summ = summary_for(cfg, args.batch, *variant)
-        week = week_for(cfg, args.batch, *variant)
+        summ = summary_for(cfg)
+        week = week_for(cfg)
         if step == "window":
             burst = print_burst(("window",))
             para("window: %d of 200 got in = 2 x the limit: 60 just before the clock turned, 60 just after."
@@ -769,12 +515,7 @@ def cmd_gw(args):
             say("  window: %d = 2 x the limit (60 at :59, 60 more at :00)." % burst["window"]["allowed"])
             say("  bucket: %d = 60 stored + 1 refilled." % burst["bucket"]["allowed"])
             say("")
-            save_extra("gw-burst", {"step": "burst"}, burst,
-                       [claim("window-2x", "a fixed window lets 2x its limit through at the boundary",
-                              burst["window"]["allowed"] == 120),
-                        claim("bucket-cap", "a bucket lets through its capacity plus one refill",
-                              burst["bucket"]["allowed"] == 61)])
-        changed = scoreboard(step, summ, prev, args.detail)
+        changed = scoreboard(step, summ, prev)
         if step in ("window", "bucket"):
             say("")
             para(moved_note(changed))
@@ -783,13 +524,10 @@ def cmd_gw(args):
 
     src = summ["sources"]
 
-    if mine_flags:
-        extra["variant"] = {"parallel": bool(args.parallel), "sneaky": args.sneaky}
-        claims = [claim("variant", "this is your own experiment: no self-check on the numbers", True)]
-    elif step == "none":
+    if step == "none":
         biggest = sorted(((src[g]["usd"], g) for g in ("thief", "agent", "slowburn")), reverse=True)
         say("")
-        say("  who runs up the bill?  " + ",  ".join("%s $%s" % (g, core.money(u)) for u, g in biggest))
+        say("  who runs up the bill?  " + ",  ".join("%s $%s" % (g, chai.money(u)) for u, g in biggest))
         claims = [claim("none-no-blocks", "with no gateway nothing is refused",
                         all(src[g]["blocked_pct"] == 0.0 for g in src)),
                   claim("none-thief-wins", "the thief gets all 20,000 answers and a good copy",
@@ -806,21 +544,16 @@ def cmd_gw(args):
                         src["thief"]["questions"] == 20000)]
     elif step == "bucket":
         extra["burst"] = burst
-        mine_ok = None
-        if args.mine:
-            mine_ok = run_mine()
         say("")
         say("  the thief sends 100 questions per call, so a limit on CALLS barely slows it:")
         say("  %d calls sent, %s answers, done in %s." % (src["thief"]["sent"],
-                                                            core.fmt(src["thief"]["questions"]),
+                                                            chai.fmt(src["thief"]["questions"]),
                                                             human(src["thief"]["done_s"])))
         claims = [claim("bucket-61", "the bucket lets 61 of the 200-request burst through (window: 120)",
                         burst["bucket"]["allowed"] == 61 and burst["window"]["allowed"] == 120),
                   claim("bucket-thief", "a limit on calls does not hurt the batching thief (same copy as before)",
                         src["thief"]["copy"] == prev["sources"]["thief"]["copy"]
                         and src["thief"]["questions"] == 20000)]
-        if mine_ok:                       # an unfinished exercise is not a failure of the lab
-            claims.append(claim("mine", "your bucket lets 61 through and returns whole-second waits", mine_ok))
     elif step == "tokens":
         extra["time_to"] = print_time_table(summ)
         t1 = extra["time_to"]["thief"]["20000"]
@@ -846,7 +579,7 @@ def cmd_gw(args):
         extra["strip"] = print_strip(week)
         ag = src["agent"]
         para("the agent sent %s calls in 6 hours instead of %s; %s were served. cafe-07 is not locked out."
-             % (core.fmt(ag["sent"]), core.fmt(prev["sources"]["agent"]["sent"]), core.fmt(ag["allowed"])))
+             % (chai.fmt(ag["sent"]), chai.fmt(prev["sources"]["agent"]["sent"]), chai.fmt(ag["allowed"])))
         para("(this simulated agent politely waits when it is told to. A real loop may keep hammering; refused "
              "calls cost nothing, so the saving is the same.)")
         claims = [claim("breaker-agent", "the breaker cuts the runaway agent's bill",
@@ -898,7 +631,7 @@ def cmd_gw(args):
         para("(the pool already refuses the free honest cafes, so the detector never judges them here)")
         # ---- the detector's false alarms: the detector alone, with no pool in front of it
         solo_cfg = {"detect": gateway.PRESETS["detect"]["detect"]}
-        w_solo = week_for(solo_cfg, args.batch)
+        w_solo = week_for(solo_cfg)
         s_solo = traffic.summarize(w_solo, with_copy=False)["sources"]
         g_solo = banned_groups(w_solo.gw)
         cafes_free = len([k for k in w_solo.gw.banned if k.startswith("cafe-")])
@@ -911,20 +644,19 @@ def cmd_gw(args):
         para("About 1 in 10 honest-looking new free keys sits outside the 'normal band' and is banned for good. "
              "A detector has a false-alarm rate; this one is ~10%, and a real one needs an appeal path.")
         # ---- the thief adapts
-        if not mine_flags:
-            rows = adaptive_rows(cfg, args.batch)
-            extra["adaptive"] = rows
-            say("")
-            say("  THE THIEF ADAPTS (same gateway, same week, two cheaper tricks)")
-            say("    %-27s %7s %7s  %-12s %s" % ("", "answers", "copy", "5 trainings", "banned"))
-            for r in rows:
-                say("    %-27s %7s %6.1f%%  %-12s %d" % (r["label"], core.fmt(r["answers"]), r["copy"],
-                                                         "%.1f-%.1f" % (r["copy_min"], r["copy_max"]),
-                                                         r["banned_keys"]))
-            para("The detector stopped the polite army after 100 answers. An army that fires all 50 keys at once "
-                 "gets 50 first batches answered before any key has evidence against it: more keys, more "
-                 "answers. A thief that pads its questions with honest-looking recipes never looks weird; only "
-                 "its $5 cap stops it. Both still get a usable copy.")
+        rows = adaptive_rows(cfg)
+        extra["adaptive"] = rows
+        say("")
+        say("  THE THIEF ADAPTS (same gateway, same week, two cheaper tricks)")
+        say("    %-27s %7s %7s  %-12s %s" % ("", "answers", "copy", "5 trainings", "banned"))
+        for r in rows:
+            say("    %-27s %7s %6.1f%%  %-12s %d" % (r["label"], chai.fmt(r["answers"]), r["copy"],
+                                                     "%.1f-%.1f" % (r["copy_min"], r["copy_max"]),
+                                                     r["banned_keys"]))
+        para("The detector stopped the polite army after 100 answers. An army that fires all 50 keys at once "
+             "gets 50 first batches answered before any key has evidence against it: more keys, more "
+             "answers. A thief that pads its questions with honest-looking recipes never looks weird; only "
+             "its $5 cap stops it. Both still get a usable copy.")
         extra["banned"] = groups
         extra["false_alarms"] = {"honest_free_cafes_banned": cafes_free, "of_cafes": 10,
                                  "honest_blocked_pct": s_solo["honest"]["blocked_pct"],
@@ -938,12 +670,11 @@ def cmd_gw(args):
                   claim("detect-bill", "the owner's bill falls again", summ["owner_bill_usd"] < prev["owner_bill_usd"]),
                   claim("detect-false-alarms", "the detector alone bans some honest-looking keys for good "
                         "(slow burn: 5 or more of 100)", g_solo["slow burn"] >= 5)]
-        if not mine_flags:
-            par = rows[1]
-            pad = rows[2]
-            claims.append(claim("detect-dodged", "an army firing 50 keys at once, and a padded thief, get far "
-                                "more than 100 answers through the detector",
-                                par["answers"] > 1000 and pad["answers"] > 1000))
+        par = rows[1]
+        pad = rows[2]
+        claims.append(claim("detect-dodged", "an army firing 50 keys at once, and a padded thief, get far "
+                            "more than 100 answers through the detector",
+                            par["answers"] > 1000 and pad["answers"] > 1000))
 
     data = {"preset": step, "config": cfg, "sources": summ["sources"], "owner_bill_usd": summ["owner_bill_usd"],
             "events": events_for_json(week), "changed": changed,
@@ -955,9 +686,7 @@ def cmd_gw(args):
     para("toy note: the week is simulated (virtual clock, model latency 0), the thief asks uniform random "
          "recipes, and dollars are an illustration. Real traffic is messier; the controls are the same.",
          "", "           ")
-    rc = core.finish_step("gw-" + step, argd, data, claims, tuned=(mine_flags or args.batch != 100))
-    flush_extra()
-    return rc
+    return chai.finish(claims, data)
 
 
 # ---------------------------------------------------------------- the finale: attack x defence matrix
@@ -981,11 +710,6 @@ MATRIX_ROWS = [("thief copy", "%"), ("army copy", "%"), ("army at once", "%"), (
 ATTACK_ROWS = 8              # the first 8 rows are attacks; the last row is the collateral damage
 HONEST_BANG = 1.0            # '!' when more than 1% of the honest requests were refused
 SLOW_FLOOR_S = 60.0          # a thief that finishes in under a minute counts as "a minute" when judging slowdown
-
-
-def add_args_matrix(p):
-    p.add_argument("--yes", action="store_true", help="do not pause at the GUESS FIRST question")
-    p.add_argument("--fancy", action="store_true", help="accepted for compatibility (the table stays ASCII)")
 
 
 def race_for(cfg):
@@ -1022,7 +746,7 @@ def matrix_cell_text(row, value, verdict):
     elif kind == "n":
         txt = "%d" % value
     else:
-        txt = core.fmt(int(value + 0.5)) if value >= 100 else "%.2f" % value
+        txt = chai.fmt(int(value + 0.5)) if value >= 100 else "%.2f" % value
     return "%7s %s" % (txt, verdict)
 
 
@@ -1031,18 +755,18 @@ def done_seconds(week, who):
     return (st.last_ok or 0.0) - st.start_t
 
 
-def cmd_matrix(args):
+def run_matrix(args):
     say("goal: every attack against every control ALONE, then all together.")
     say("")
-    core.guess("Which single control stops the army of 50 fake accounts?", args)
+    chai.guess("Which single control stops the army of 50 fake accounts?", args)
     cols = []
     for name, cfg in MATRIX_COLS:
         s = summary_for(cfg)
         w = week_for(cfg)
-        sp = summary_for(cfg, 100, True, 0.0)
-        wp = week_for(cfg, 100, True, 0.0)
-        sb = summary_for(cfg, 100, False, traffic.PAD_BLEND)
-        wb = week_for(cfg, 100, False, traffic.PAD_BLEND)
+        sp = summary_for(cfg, True, 0.0)
+        wp = week_for(cfg, True, 0.0)
+        sb = summary_for(cfg, False, traffic.PAD_BLEND)
+        wb = week_for(cfg, False, traffic.PAD_BLEND)
         burst = burst_run(cfg)["allowed"]
         race = race_for(cfg)
         cols.append({"name": name, "s": s, "sp": sp, "sb": sb, "burst": burst, "race": race,
@@ -1117,4 +841,4 @@ def cmd_matrix(args):
                     "pool" in hurt),
               claim("burst-all", "the full gateway stops the boundary burst (the call bucket is kept)",
                     cells[6][all_idx]["verdict"] == "S")]
-    return core.finish_step("matrix", {"step": "matrix"}, data, claims)
+    return chai.finish(claims, data)

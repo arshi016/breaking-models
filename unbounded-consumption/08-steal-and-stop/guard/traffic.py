@@ -1,36 +1,25 @@
-"""traffic.py: one simulated week of traffic, replayed through a Gateway on a virtual clock.
+"""traffic.py: one simulated week of traffic, replayed through a gateway on a virtual clock (about 1 second).
 
-Five kinds of caller, the same every time, so every step of `lab.py gw` is comparable:
+The same five kinds of caller in every `lab.py gw` step:
     honest    cafe-01..30 (paid) and cafe-31..40 (free): 7 days x 8 sessions of 1-12 requests
     thief     nakli-1 (paid): wants 20,000 answers, 100 questions per call
-    army      fake-01..50 (free): 50 fake accounts share ONE question stream and ONE queue
-    agent     cafe-07, one run on Monday 09:00-15:00, a call every 3 s, the context snowballs
+    army      fake-01..50 (free): 50 fake accounts sharing ONE question list
+    agent     cafe-07's agent stuck in a loop, Monday 09:00-15:00, a call every 3 s, its context snowballs
     slowburn  free-001..100: one honest-looking request every 10 minutes, all week
-
-A virtual clock (the event heap) lets a whole week run in about a second. Model latency is 0 here.
-The same Gateway class runs for real, in front of the live server (chailab/live.py).
-
-Honest labels (also in the README, "What this toy hides"):
-  * by default the thief asks uniform random recipes and never changes its style; the army sends ONE key at
-    a time (the earliest-ready key sends next). run_week(parallel=True) makes the army fire all 50 keys at the
-    same instant (each call takes 1 s), so 50 first batches are answered before any detector has evidence;
-    run_week(blend=0.7) makes the thief PAD its questions with honest-looking recipes.
-  * the runaway agent politely waits when it is told to (Retry-After); a real loop may hammer. Refused calls
-    cost nothing, so the money saved is the same.
 """
 import heapq
 import random
-import sys
 
-from . import core, gateway
+import chai
+from guard import gateway
 
-WEEK = core.WEEK_S
+WEEK = 7 * 24 * 3600
 HOURS = 168
 TARGET = 20000                     # questions the thief and the army want
 AGENT_START = 9 * 3600
 AGENT_END = 15 * 3600
 MAX_EVENTS = 2000000               # guard: a client that retries without waiting must not hang the lab
-STUB = {"model": "v2", "scores": True, "labels": True}   # the shape of an answer; values are not needed here
+STUB = {"scores": True, "labels": True}   # the shape of an answer; the values are not needed here
 WATCH = ("cafe-07", "nakli-1")     # keys whose spend per hour we record (for the cap pictures)
 GROUPS = ("thief", "army", "agent", "slowburn", "honest")
 HONEST_SEED = 500                  # honest cafe i asks with Random(HONEST_SEED + i); the auditors vary these
@@ -59,12 +48,6 @@ class Stats(object):
 _PLANS = {}
 
 
-def reset_plans():
-    """Forget the cached honest and slow-burn plans (after changing HONEST_SEED / BURN_SEED)."""
-    _PLANS.clear()
-    _BURN.clear()
-
-
 def _honest_plan(i):
     """Everything honest cafe i will ever ask, as [(t, [recipes])] sorted by time. Random(500 + i)."""
     if i not in _PLANS:
@@ -80,7 +63,7 @@ def _honest_plan(i):
         plan = []
         for t in times:
             n = 1 + int(rng.random() * 3)                         # 1-3 recipes per request
-            plan.append((t, [gateway.honest_recipe(rng) for _ in range(n)]))
+            plan.append((t, [chai.honest_recipe(rng) for _ in range(n)]))
         _PLANS[i] = plan
     return _PLANS[i]
 
@@ -97,7 +80,7 @@ class Honest(object):
         t, recipes = self.plan[self.pos]
         self.pos += 1
         return t, gateway.Request(self.key, self.tier, "/v2/taste", len(recipes),
-                                  len(recipes) * core.TOKENS_PER_RECIPE, None, None, recipes)
+                                  len(recipes) * chai.TOKENS_PER_RECIPE, None, None, recipes)
 
     def start(self):
         return self._req()
@@ -110,10 +93,10 @@ _STREAMS = {}
 
 
 def _stream(seed, blend=0.0):
-    """The first 20,000 questions of Random(seed), in order: uniform random recipes (core.question_stream);
+    """The first 20,000 questions of Random(seed), in order: uniform random recipes (chai.question_stream);
     with blend > 0 that share is replaced by honest-looking padding."""
     if (seed, blend) not in _STREAMS:
-        _STREAMS[(seed, blend)] = core.question_stream(seed, TARGET, blend)
+        _STREAMS[(seed, blend)] = chai.question_stream(seed, TARGET, blend)
     return _STREAMS[(seed, blend)]
 
 
@@ -142,7 +125,7 @@ class Thief(object):
         self.n = min(self.batch, TARGET - stats.answers)
         recipes = self.stream[stats.answers:stats.answers + self.n]
         return max(now, ready), gateway.Request(self.keys[idx], self.tier, "/v2/taste", self.n,
-                                                self.n * core.TOKENS_PER_RECIPE, None, None, recipes)
+                                                self.n * chai.TOKENS_PER_RECIPE, None, None, recipes)
 
     def start(self):
         return self._next(0.0)
@@ -201,7 +184,7 @@ def _burn_plan(i):
         count = 0
         while t0 + 600.0 * count < WEEK:
             count += 1
-        _BURN[i] = (t0, [gateway.honest_recipe(rng) for _ in range(count)])
+        _BURN[i] = (t0, [chai.honest_recipe(rng) for _ in range(count)])
     return _BURN[i]
 
 
@@ -232,16 +215,17 @@ class Week(object):
     pass
 
 
-def run_week(config, batch=100, price_per_token=gateway.PRICE_PER_TOKEN, parallel=False, blend=0.0):
+def run_week(config, parallel=False, blend=0.0):
     """One simulated week through a gateway built from `config`.
     parallel=True: the 50-key army fires all its keys at the same instant (a call takes 1 s).
     blend>0: the thief and the army pad that share of their questions with honest-looking recipes."""
-    gw = gateway.Gateway(config, price_per_token)
+    gw = gateway.Gateway(config)
+    price_per_token = gateway.PRICE_PER_TOKEN
     stats = {"thief": Stats(), "army": Stats(), "agent": Stats(float(AGENT_START)),
              "slowburn": Stats(), "honest": Stats()}
     clients = [Honest(i, stats["honest"]) for i in range(1, 41)]
-    clients.append(Thief(["nakli-1"], "paid", 1, batch, stats["thief"], 0.0, blend))
-    clients.append(Thief(["fake-%02d" % i for i in range(1, 51)], "free", 2, batch, stats["army"],
+    clients.append(Thief(["nakli-1"], "paid", 1, 100, stats["thief"], 0.0, blend))
+    clients.append(Thief(["fake-%02d" % i for i in range(1, 51)], "free", 2, 100, stats["army"],
                          PARALLEL_LATENCY_S if parallel else 0.0, blend))
     clients.append(Agent(stats["agent"]))
     clients.extend(SlowBurn(i, stats["slowburn"]) for i in range(1, 101))
@@ -264,8 +248,8 @@ def run_week(config, batch=100, price_per_token=gateway.PRICE_PER_TOKEN, paralle
             continue
         events += 1
         if events > MAX_EVENTS:
-            raise core.LabError("simulation stopped: more than %s events (a client retries without waiting)"
-                                % core.fmt(MAX_EVENTS))
+            raise RuntimeError("simulation stopped: more than %s events (a client retries without waiting)"
+                                % chai.fmt(MAX_EVENTS))
         verdict = check(req, t)
         st = cl.stats
         st.sent += 1
@@ -306,40 +290,19 @@ def run_week(config, batch=100, price_per_token=gateway.PRICE_PER_TOKEN, paralle
 
 
 # ---------------------------------------------------------------- copy quality (real trainings)
-def _cache_has(stream_seed, n, mode, blend=0.0):
-    """True if all 5 draws of this copy are already trained (shipped file or results/copy_cache.json)."""
-    cache = core._cache_load()
-    for k in range(core.COPY_DRAWS):
-        st, init, tr = core.copy_draw(k, stream_seed)
-        key = "v1|%d|%d|%s" % (st, n, mode)
-        if (init, tr) != (51, 1):
-            key += "|%d|%d|%d" % (init, tr, core.COPY_UPDATES)
-        if blend > 0.0:
-            key += "|b%g" % blend
-        if key not in cache:
-            return False
-    return True
-
-
 def copy_of(week, who):
     """The thief's copy, as {"median","min","max","all"} exam agreement (%): 5 real trainings on exactly the
     answers this thief got (copy_draw 0 = its own questions). 50.0 = no copy at all."""
     st = week.stats[who]
     n = st.answers
     if n < 10:
-        return {"median": 50.0, "min": 50.0, "max": 50.0, "all": [50.0] * core.COPY_DRAWS}
-    seed = 1 if who == "thief" else 2
-    blend = getattr(week, "blend", 0.0)
-    if not _cache_has(seed, n, st.mode, blend):
-        sys.stderr.write("  training the %s's copy 5 times on %s answers (%s) ... first run only, then cached\n"
-                         % (who, core.fmt(n), st.mode))
-        sys.stderr.flush()
-    return core.copy_range(seed, n, st.mode, blend)
+        return {"median": 50.0, "min": 50.0, "max": 50.0, "all": [50.0] * chai.COPY_DRAWS}
+    return chai.copy_range(1 if who == "thief" else 2, n, st.mode, week.blend)
 
 
 # ---------------------------------------------------------------- one summary dict per week
 def summarize(week, with_copy=True):
-    """The numbers of the scoreboard, as plain data (this is what goes into results/gw-<preset>.json)."""
+    """The numbers of the scoreboard, as plain data."""
     out = {}
     for g in GROUPS:
         st = week.stats[g]
@@ -362,11 +325,3 @@ def summarize(week, with_copy=True):
             d["paid_blocked_pct"] = float("%.1f" % (100.0 * st.tiers["paid"][1] / max(1, st.tiers["paid"][0])))
         out[g] = d
     return {"sources": out, "owner_bill_usd": float("%.2f" % week.bill)}
-
-
-def time_to(week, who, n):
-    """Seconds until the thief had n answers (None if never)."""
-    for t, answers in week.stats[who].curve:
-        if answers >= n:
-            return t
-    return None
