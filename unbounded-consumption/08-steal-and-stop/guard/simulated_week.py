@@ -62,8 +62,8 @@ def _honest_plan(i):
         times.sort()
         plan = []
         for t in times:
-            n = 1 + int(rng.random() * 3)                         # 1-3 recipes per request
-            plan.append((t, [common.honest_recipe(rng) for _ in range(n)]))
+            how_many = 1 + int(rng.random() * 3)                         # 1-3 recipes per request
+            plan.append((t, [common.honest_recipe(rng) for _ in range(how_many)]))
         _PLANS[i] = plan
     return _PLANS[i]
 
@@ -114,7 +114,7 @@ class Thief(object):
         self.ready = [(0.0, i) for i in range(len(keys))]      # (when this key may send next, key number)
         heapq.heapify(self.ready)
         self.cur = None
-        self.n = 0
+        self.how_many = 0
 
     def _next(self, now):
         stats = self.stats
@@ -122,10 +122,10 @@ class Thief(object):
             return None
         ready, idx = heapq.heappop(self.ready)                  # the key that is ready first sends next
         self.cur = idx
-        self.n = min(self.batch, TARGET - stats.answers)
-        recipes = self.stream[stats.answers:stats.answers + self.n]
-        return max(now, ready), gateway.Request(self.keys[idx], self.tier, "/v2/taste", self.n,
-                                                self.n * common.TOKENS_PER_RECIPE, None, None, recipes)
+        self.how_many = min(self.batch, TARGET - stats.answers)
+        recipes = self.stream[stats.answers:stats.answers + self.how_many]
+        return max(now, ready), gateway.Request(self.keys[idx], self.tier, "/v2/taste", self.how_many,
+                                                self.how_many * common.TOKENS_PER_RECIPE, None, None, recipes)
 
     def start(self):
         return self._next(0.0)
@@ -135,15 +135,15 @@ class Thief(object):
         idx = self.cur
         if verdict.allowed:
             before = stats.answers // 1000
-            stats.answers += self.n
+            stats.answers += self.how_many
             stats.mode = "scores" if "scores" in payload else "labels"
             if stats.answers // 1000 > before or not stats.curve:
                 stats.curve.append([t, stats.answers])
             heapq.heappush(self.ready, (t + self.latency, idx))      # this key is busy while its call runs
         elif verdict.reason in ("rate", "pool", "breaker"):
             heapq.heappush(self.ready, (t + (verdict.retry_after or 1), idx))     # wait, then send the SAME batch
-        elif verdict.reason == "too_big" and self.n > 1:
-            self.batch = max(1, self.n // 2)                                       # too big: halve the batch
+        elif verdict.reason == "too_big" and self.how_many > 1:
+            self.batch = max(1, self.how_many // 2)                                       # too big: halve the batch
             heapq.heappush(self.ready, (t, idx))
         # cap, detect, lookalike (and a batch of 1 that is too big): this key is done, it is not used again
         return self._next(t)
@@ -167,10 +167,10 @@ class Agent(object):
     def step(self, t, req, verdict, payload):
         if verdict.allowed:
             self.step_no += 1
-            nxt = t + 3.0
+            next_request = t + 3.0
         else:
-            nxt = t + (verdict.retry_after or 3)
-        return self._req(nxt) if nxt < AGENT_END else None
+            next_request = t + (verdict.retry_after or 3)
+        return self._req(next_request) if next_request < AGENT_END else None
 
 
 _BURN = {}
@@ -230,12 +230,12 @@ def run_week(config, parallel=False, blend=0.0):
     clients.append(Agent(stats["agent"]))
     clients.extend(SlowBurn(i, stats["slowburn"]) for i in range(1, 101))
     heap = []
-    seq = 0
-    for cl in clients:
-        first = cl.start()
+    order = 0
+    for caller in clients:
+        first = caller.start()
         if first:
-            heap.append((first[0], seq, cl, first[1]))
-            seq += 1
+            heap.append((first[0], order, caller, first[1]))
+            order += 1
     heapq.heapify(heap)
     hourly = [0.0] * HOURS
     watch = dict((k, [0.0] * HOURS) for k in WATCH)
@@ -243,7 +243,7 @@ def run_week(config, parallel=False, blend=0.0):
     check, settle, shape = gw.check, gw.settle, gw.shape
     pop, push = heapq.heappop, heapq.heappush
     while heap:
-        t, _, cl, req = pop(heap)
+        t, _, caller, req = pop(heap)
         if t >= WEEK:
             continue
         events += 1
@@ -251,29 +251,29 @@ def run_week(config, parallel=False, blend=0.0):
             raise RuntimeError("simulation stopped: more than %s events (a client retries without waiting)"
                                 % common.with_commas(MAX_EVENTS))
         verdict = check(req, t)
-        st = cl.stats
-        st.sent += 1
-        tier = st.tiers[req.tier]
+        caller_stats = caller.stats
+        caller_stats.sent += 1
+        tier = caller_stats.tiers[req.tier]
         tier[0] += 1
         payload = None
         if verdict.allowed:
             settle(req, verdict, req.tokens, t)
             payload = shape(req, STUB)
             usd = req.tokens * price_per_token
-            st.allowed += 1
-            st.usd += usd
-            st.last_ok = t
-            h = int(t // 3600)
-            hourly[h] += usd
+            caller_stats.allowed += 1
+            caller_stats.usd += usd
+            caller_stats.last_ok = t
+            hour = int(t // 3600)
+            hourly[hour] += usd
             if req.key in watch:
-                watch[req.key][h] += usd
+                watch[req.key][hour] += usd
         else:
-            st.reasons[verdict.reason] = st.reasons.get(verdict.reason, 0) + 1
+            caller_stats.reasons[verdict.reason] = caller_stats.reasons.get(verdict.reason, 0) + 1
             tier[1] += 1
-        nxt = cl.step(t, req, verdict, payload)
-        if nxt:
-            push(heap, (nxt[0], seq, cl, nxt[1]))
-            seq += 1
+        next_request = caller.step(t, req, verdict, payload)
+        if next_request:
+            push(heap, (next_request[0], order, caller, next_request[1]))
+            order += 1
     week = Week()
     week.gw = gw
     week.config = config
@@ -284,8 +284,8 @@ def run_week(config, parallel=False, blend=0.0):
     week.watch = watch
     week.events = events
     week.bill = 0.0
-    for g in GROUPS:
-        week.bill += stats[g].usd
+    for group in GROUPS:
+        week.bill += stats[group].usd
     return week
 
 
@@ -293,35 +293,35 @@ def run_week(config, parallel=False, blend=0.0):
 def copy_of(week, who):
     """The thief's copy, as {"median","min","max","all"} exam agreement (%): 5 real trainings on exactly the
     answers this thief got (copy_draw 0 = its own questions). 50.0 = no copy at all."""
-    st = week.stats[who]
-    n = st.answers
-    if n < 10:
+    caller_stats = week.stats[who]
+    how_many = caller_stats.answers
+    if how_many < 10:
         return {"median": 50.0, "min": 50.0, "max": 50.0, "all": [50.0] * common.COPY_TRAININGS}
-    return common.copy_range(1 if who == "thief" else 2, n, st.mode, week.blend)
+    return common.copy_range(1 if who == "thief" else 2, how_many, caller_stats.mode, week.blend)
 
 
 # ---------------------------------------------------------------- one summary dict per week
 def summarize(week, with_copy=True):
     """The numbers of the scoreboard, as plain data."""
     out = {}
-    for g in GROUPS:
-        st = week.stats[g]
-        d = {"sent": st.sent, "allowed": st.allowed,
-             "blocked_pct": float("%.1f" % (100.0 * (st.sent - st.allowed) / max(1, st.sent))),
-             "usd": float("%.2f" % st.usd), "questions": None, "done_h": None, "done_s": None, "copy": None,
-             "reasons": dict(st.reasons)}
-        if g in ("thief", "army"):
-            d["questions"] = st.answers
-            d["mode"] = st.mode
-            d["copy"] = None
+    for group in GROUPS:
+        caller_stats = week.stats[group]
+        row = {"sent": caller_stats.sent, "allowed": caller_stats.allowed,
+             "blocked_pct": float("%.1f" % (100.0 * (caller_stats.sent - caller_stats.allowed) / max(1, caller_stats.sent))),
+             "usd": float("%.2f" % caller_stats.usd), "questions": None, "done_h": None, "done_s": None, "copy": None,
+             "reasons": dict(caller_stats.reasons)}
+        if group in ("thief", "army"):
+            row["questions"] = caller_stats.answers
+            row["mode"] = caller_stats.mode
+            row["copy"] = None
             if with_copy:
-                r = copy_of(week, g)
-                d["copy"], d["copy_min"], d["copy_max"], d["copy_all"] = r["median"], r["min"], r["max"], r["all"]
-        if g in ("thief", "army", "agent") and st.last_ok is not None:
-            d["done_h"] = float("%.1f" % ((st.last_ok - st.start_t) / 3600.0))
-            d["done_s"] = int(st.last_ok - st.start_t)
-        if g == "honest":
-            d["free_blocked_pct"] = float("%.1f" % (100.0 * st.tiers["free"][1] / max(1, st.tiers["free"][0])))
-            d["paid_blocked_pct"] = float("%.1f" % (100.0 * st.tiers["paid"][1] / max(1, st.tiers["paid"][0])))
-        out[g] = d
+                r = copy_of(week, group)
+                row["copy"], row["copy_min"], row["copy_max"], row["copy_all"] = r["median"], r["min"], r["max"], r["all"]
+        if group in ("thief", "army", "agent") and caller_stats.last_ok is not None:
+            row["done_h"] = float("%.1f" % ((caller_stats.last_ok - caller_stats.start_t) / 3600.0))
+            row["done_s"] = int(caller_stats.last_ok - caller_stats.start_t)
+        if group == "honest":
+            row["free_blocked_pct"] = float("%.1f" % (100.0 * caller_stats.tiers["free"][1] / max(1, caller_stats.tiers["free"][0])))
+            row["paid_blocked_pct"] = float("%.1f" % (100.0 * caller_stats.tiers["paid"][1] / max(1, caller_stats.tiers["paid"][0])))
+        out[group] = row
     return {"sources": out, "owner_bill_usd": float("%.2f" % week.bill)}

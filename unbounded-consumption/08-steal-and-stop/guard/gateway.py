@@ -113,26 +113,26 @@ def is_weird(recipe):
 class Breaker(object):
     """Circuit breaker for ONE agent session. closed = flowing, open = refusing, half = one trial call."""
 
-    def __init__(self, cfg):
-        self.cfg = cfg
+    def __init__(self, config):
+        self.config = config
         self.state = "closed"
         self.last = None            # fingerprint of the previous call
         self.repeats = 0            # the same call, again and again
         self.steps = 0
         self.usd = 0.0              # what this session has cost so far (settle() adds to it)
         self.until = 0.0
-        self.cooldown = cfg["cooldown_s"]
+        self.cooldown = config["cooldown_s"]
         self.notes = []             # state changes, collected for the gateway's event log
 
     def _open(self, now, why):
         self.notes.append("%s->open (%s)" % (self.state, why))
         self.state = "open"
         self.until = now + self.cooldown
-        self.cooldown = min(self.cooldown * 2, self.cfg["max_cooldown_s"])   # each trip waits twice as long
+        self.cooldown = min(self.cooldown * 2, self.config["max_cooldown_s"])   # each trip waits twice as long
 
     def check(self, req, now):
         """None = let it through, else the whole seconds to wait."""
-        c = self.cfg
+        settings = self.config
         if self.state == "open":
             if now < self.until:
                 return int(self.until - now) + 1            # still cooling down
@@ -144,7 +144,7 @@ class Breaker(object):
             else:
                 self.notes.append("half->closed")           # a different call: the agent recovered
                 self.state, self.repeats, self.steps, self.usd = "closed", 1, 1, 0.0
-                self.cooldown = c["cooldown_s"]
+                self.cooldown = settings["cooldown_s"]
                 self.last = req.fingerprint
             return None
         same = req.fingerprint is not None and req.fingerprint == self.last
@@ -152,12 +152,12 @@ class Breaker(object):
         self.last = req.fingerprint
         self.steps += 1
         why = None
-        if self.repeats >= c["repeat"]:
+        if self.repeats >= settings["repeat"]:
             why = "same call %d times" % self.repeats
-        elif self.steps > c["max_steps"]:
-            why = "more than %d steps" % c["max_steps"]
-        elif self.usd > c["session_usd"]:
-            why = "session spent over %.2f" % c["session_usd"]
+        elif self.steps > settings["max_steps"]:
+            why = "more than %d steps" % settings["max_steps"]
+        elif self.usd > settings["session_usd"]:
+            why = "session spent over %.2f" % settings["session_usd"]
         if why:
             self._open(now, why)
             return int(self.until - now) + 1
@@ -166,7 +166,7 @@ class Breaker(object):
 
 class Gateway(object):
     def __init__(self, config, price_per_token=PRICE_PER_TOKEN):
-        self.cfg = config
+        self.config = config
         self.price = price_per_token
         self.window = {}                        # key -> (minute, count)
         self.buckets = {}                       # key -> TokenBucket (counts calls)
@@ -196,15 +196,15 @@ class Gateway(object):
     def check(self, req, now):
         """Runs BEFORE the model call, in this order:
         banned, breaker, window, bucket, cap (reserve), pool, detector."""
-        cfg = self.cfg
+        config = self.config
         key = req.key
         if key in self.banned:                                      # 1. a banned key stays banned
             return Verdict(False, self.banned[key])
 
-        if "breaker" in cfg and req.session:                        # 2. is this agent run stuck in a loop?
+        if "breaker" in config and req.session:                        # 2. is this agent run stuck in a loop?
             b = self.breakers.get(req.session)
             if b is None:
-                b = self.breakers[req.session] = Breaker(cfg["breaker"])
+                b = self.breakers[req.session] = Breaker(config["breaker"])
             wait = b.check(req, now)
             for note in b.notes:
                 self.event(now, "breaker", req.session, note)
@@ -212,17 +212,17 @@ class Gateway(object):
             if wait:
                 return Verdict(False, "breaker", wait)
 
-        if "window_per_min" in cfg:                                 # 3. fixed window: N per clock minute
+        if "window_per_min" in config:                                 # 3. fixed window: N per clock minute
             minute, count = self.window.get(key, (-1, 0))
             minute_now = int(now // 60)
             if minute != minute_now:
                 count = 0                                           # a new minute starts at zero ...
-            if count >= cfg["window_per_min"]:
+            if count >= config["window_per_min"]:
                 return Verdict(False, "rate", 60 - int(now % 60))
             self.window[key] = (minute_now, count + 1)              # ... so 60 at :59 and 60 at :00 both pass
 
-        if "bucket" in cfg:                                         # 4. token bucket per key: counts CALLS
-            capacity, refill = cfg["bucket"]
+        if "bucket" in config:                                         # 4. token bucket per key: counts CALLS
+            capacity, refill = config["bucket"]
             b = self.buckets.get(key)
             if b is None:
                 b = self.buckets[key] = TokenBucket(capacity, refill)
@@ -230,8 +230,8 @@ class Gateway(object):
             if wait:
                 return Verdict(False, "rate", wait)
 
-        if "tbucket" in cfg:                                        # 4b. a second bucket counts TOKENS (what costs money)
-            capacity, refill = cfg["tbucket"]
+        if "tbucket" in config:                                        # 4b. a second bucket counts TOKENS (what costs money)
+            capacity, refill = config["tbucket"]
             if req.tokens > capacity:
                 return Verdict(False, "too_big")                    # can never fit: waiting will not help
             tb = self.tbuckets.get(key)
@@ -243,21 +243,21 @@ class Gateway(object):
 
         est = req.tokens * self.price                               # what this call is expected to cost
         reserved = 0.0
-        if "cap_usd" in cfg and cfg.get("cap_mode") == "block":     # 5. spending cap that BLOCKS
-            reserve = cfg.get("cap_reserve", True)                  # False = the buggy check-then-spend
+        if "cap_usd" in config and config.get("cap_mode") == "block":     # 5. spending cap that BLOCKS
+            reserve = config.get("cap_reserve", True)                  # False = the buggy check-then-spend
             held = self.spent[key] + (self.reserved[key] if reserve else 0.0)
-            if held + est > cfg["cap_usd"]:
+            if held + est > config["cap_usd"]:
                 return Verdict(False, "cap")                        # refuse BEFORE the money is gone
             if reserve:
                 self.reserved[key] += est                           # reserve now, settle after the call
                 reserved = est
 
         pooled = 0
-        if "free_pool_tokens_per_day" in cfg and req.tier == "free":    # 6. ONE budget for all free accounts
+        if "free_pool_tokens_per_day" in config and req.tier == "free":    # 6. ONE budget for all free accounts
             day = int(now // 86400)
             if day != self.pool_day:
                 self.pool_day, self.pool_used = day, 0              # a new day, a full pool
-            if self.pool_used + req.tokens > cfg["free_pool_tokens_per_day"]:
+            if self.pool_used + req.tokens > config["free_pool_tokens_per_day"]:
                 if self.pool_empty_day != day:
                     self.pool_empty_day = day                       # note the first refusal of each day
                     self.event(now, "pool", "", "pool empty on day %d" % (day + 1))
@@ -265,18 +265,18 @@ class Gateway(object):
             self.pool_used += req.tokens
             pooled = req.tokens
 
-        if "detect" in cfg and req.recipes:                         # 7. look at WHAT is asked, not how often
-            d = cfg["detect"]
+        if "detect" in config and req.recipes:                         # 7. look at WHAT is asked, not how often
+            detector = config["detect"]
             seen = self.seen.setdefault(key, [0, 0])                # [recipes seen, weird ones]
             weird = 0
             for r in req.recipes:
                 if is_weird(r):
                     weird += 1
             reason = None
-            if seen[0] >= d["evidence"] and seen[1] > d["weird_share"] * seen[0]:
+            if seen[0] >= detector["evidence"] and seen[1] > detector["weird_share"] * seen[0]:
                 reason = "detect"                                   # enough evidence, mostly weird questions
-            elif (req.tier == "free" and seen[0] == 0 and len(self.banned) >= d["lookalike_after_bans"]
-                  and weird > d["weird_share"] * len(req.recipes)):
+            elif (req.tier == "free" and seen[0] == 0 and len(self.banned) >= detector["lookalike_after_bans"]
+                  and weird > detector["weird_share"] * len(req.recipes)):
                 reason = "lookalike"                                # a NEW free account that looks like the banned ones
             if reason:
                 self.banned[key] = reason                           # bans are permanent
@@ -296,14 +296,14 @@ class Gateway(object):
         self.spent[req.key] += actual                       # ... the real spend is booked
         if req.session and req.session in self.breakers:
             self.breakers[req.session].usd += actual
-        cfg = self.cfg
-        if cfg.get("cap_mode") == "alert" and req.key not in self.alerted:
-            if self.spent[req.key] > cfg["cap_usd"]:
+        config = self.config
+        if config.get("cap_mode") == "alert" and req.key not in self.alerted:
+            if self.spent[req.key] > config["cap_usd"]:
                 self.alerted.add(req.key)       # an alert never stops anything, and it arrives late:
                 self.event(now + BILLING_LAG_S, "alert", req.key, "spend over the cap (billing data is hours late)")
 
     def shape(self, req, response):
         """What the caller gets to see. Leakless mode drops the scores and keeps only the labels."""
-        if self.cfg.get("leak") == "labels" and req.endpoint == "/v2/taste" and "scores" in response:
+        if self.config.get("leak") == "labels" and req.endpoint == "/v2/taste" and "scores" in response:
             return dict((k, v) for k, v in response.items() if k != "scores")
         return response
