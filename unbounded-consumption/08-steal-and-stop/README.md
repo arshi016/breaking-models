@@ -8,17 +8,14 @@ Python 3.9 or newer. Nothing to install, no internet. ChaiBot is a made-up toy.
 Open a terminal in this folder and run:
 
 ```
-python3 lab.py check        (Windows: py lab.py check)
+python3 lab.py price        (Windows: py lab.py price)
 ```
-
-You want `READY   fingerprint: 7fb6`.
 
 ## The folder
 
 ```
 lab.py      the one command: python3 lab.py <command>
 chai.py     shared bits: recipes, the tiny neural net, printing
-check.py    python3 lab.py check
 
 shop/       the dukaan: ChaiBot
   models.py   the 4 secret models (v0 price, v1 linear, v2 neural, v3 language)
@@ -45,7 +42,6 @@ guard/      the chaukidar: the gateway
 
 | Command | What happens |
 |---|---|
-| `check` | is my laptop ready? |
 | `price` | steal `price = 30 x cups + 10` with 2 questions |
 | `v1` | steal ChaiBot v1 by hand: ask recipes, find the 7 numbers |
 | `solve` | the answer key: all 7 numbers with 7 questions |
@@ -56,7 +52,6 @@ guard/      the chaukidar: the gateway
 | `matrix` | every attack against every control |
 
 Every step asks you to GUESS FIRST, then press Enter (`--yes` skips the pause).
-Every step ends with a fingerprint: same as the slide = same numbers as the speaker.
 
 ## Sources
 

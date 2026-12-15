@@ -27,9 +27,6 @@ class Api:
         self.shop.server_close()
 
     # ---------------------------------------------------------- the questions a thief can ask
-    def health(self):
-        return self.call("/health")
-
     def price(self, cups):
         return self.call("/v0/price", {"cups": cups})
 

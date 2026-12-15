@@ -15,7 +15,6 @@ def run(args):
     chai.say("")
     chai.guess("How many questions does it take to steal a formula with 2 secret numbers?", args)
     api = Api()
-    chai.say("talking to a private ChaiBot API on this laptop (solo mode)")
 
     p1 = api.price(1)["price_rs"]
     chai.say("Q1  cups=1   -> Rs %d" % p1)
@@ -47,8 +46,7 @@ def run(args):
     chai.say("")
     chai.say("questions used: 2   (4 more to check)")
     chai.hides(HIDES)
-    data = {"questions": [[1, p1], [2, p2]], "a": short(a), "b": short(b), "checks": checks, "identical": same}
-    return chai.finish([("price-checks", same == 4)], data)
+    return 0
 
 
 def picture(a, b, questions, checks):

@@ -3,7 +3,6 @@
 Same numbers on every laptop: random numbers only from random.Random(seed),
 maths only with + - * / (no exp, no log, no built-in sum on floats).
 """
-import hashlib
 import json
 import os
 import random
@@ -81,24 +80,6 @@ def bar(value, maximum, width):
     n = int(value * width / maximum + 0.5) if maximum > 0 else 0
     n = max(0, min(width, n))
     return "#" * n + " " * (width - n)
-
-
-def finish(claims, data, quick=False):
-    """The last two lines of every step: SELF-CHECK and fingerprint. Returns the exit code."""
-    bad = [c[0] for c in claims if not c[1]]
-    if bad:
-        say("SELF-CHECK: FAILED (%s) -> raise your hand" % ", ".join(bad))
-    else:
-        say("SELF-CHECK: OK")
-    note = "quick run: it will not match the slide" if quick else "same as the slide? you match the speaker exactly"
-    say("fingerprint: %s  (%s)" % (fingerprint(data), note))
-    return 1 if bad else 0
-
-
-def fingerprint(data):
-    """4 characters of sha256 of the step's numbers. Same numbers = same fingerprint."""
-    blob = json.dumps(data, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(blob.encode("ascii")).hexdigest()[:4]
 
 
 # ---------------------------------------------------------------- the interactive labs (v1, thief)

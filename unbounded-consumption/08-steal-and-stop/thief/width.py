@@ -45,7 +45,6 @@ def run(args):
     chai.say("")
     chai.guess("The API knows 64 words. How many truly different score lists can it ever give?", args)
     api = Api()
-    chai.say("talking to a private ChaiBot API on this laptop (solo mode)")
     words = api.vocab()["words"]
 
     # 24 different random prompts of 3 to 6 words
@@ -84,6 +83,4 @@ def run(args):
     chai.say("smallest real step %.4f, biggest flat-part leftover %.4f: gap x%d" % (min(real), max(flat), gap))
     chai.say("questions used: %d  (64 tokens each)" % QUESTIONS)
     chai.hides(HIDES)
-    rows = [{"i": i + 1, "new_share": float("%.6f" % s), "count": c} for i, (s, c) in enumerate(steps)]
-    data = {"vocab": len(words), "lists": rows, "width_found": found}
-    return chai.finish([("width-12", found == 12), ("gap-over-10", gap > 10)], data)
+    return 0

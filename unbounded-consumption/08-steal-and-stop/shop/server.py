@@ -21,8 +21,6 @@ from shop import models
 
 def answer(path, body):
     """One request in, one answer out."""
-    if path == "/health":
-        return {"ok": True}
     if path == "/v0/price":
         return {"price_rs": models.price_v0(body["cups"])}
     if path == "/v1/taste":

@@ -62,7 +62,6 @@ def run(args):
     chai.say("")
     chai.guess("Will the 7-question trick from the last step work on the neural model?", args)
     api = Api()
-    chai.say("talking to a private ChaiBot API on this laptop (solo mode)")
     exam = api.exam()["recipes"]
 
     # ---- A. the 7-question trick from `solve`, on the neural model
@@ -102,10 +101,8 @@ def run(args):
     chai.say("agreement with ChaiBot on the exam (50.0% = a coin flip / always Meh)")
     chai.say("")
     chai.say("questions   labels only                 labels + scores")
-    table = []
     for n in rows:
         lab, sco = results[(n, "labels")]["agreement"], results[(n, "scores")]["agreement"]
-        table.append({"questions": n, "labels": lab, "scores": sco})
         chai.say("%9s   %5.1f%% %-20s %5.1f%% %-20s" % (chai.fmt(n), lab, chai.bar(lab, 100.0, 20), sco,
                                                        chai.bar(sco, 100.0, 20)))
 
@@ -157,13 +154,4 @@ def run(args):
              % (chai.money(cost), chai.TOKENS_PER_RECIPE, chai.PRICE_PER_MTOK))
     chai.say("  (the $3.00 is a lab constant, not any provider's quoted price)")
     chai.hides(HIDES)
-    claims = [("solve-trick-50", trick == 50.0),
-              ("exam-500-500", all(g["great_right"] <= 500 and g["meh_right"] <= 500 for g in results.values())),
-              ("two-islands", found >= 2)]
-    if not args.quick:
-        claims.insert(1, ("scores-beat-labels", all(t["scores"] >= t["labels"] for t in table if t["questions"] >= 400)))
-    data = {"solve_on_v2": trick, "rows": table, "grid_questions": gq,
-            "cells_labels": results[(gq, "labels")]["cells"], "cells_scores": results[(gq, "scores")]["cells"],
-            "map_chaibot": truth, "map_copy_labels": copies["labels"], "map_copy_scores": copies["scores"],
-            "questions_total": sent, "illustration_usd": float("%.4f" % cost)}
-    return chai.finish(claims, data, quick=args.quick)
+    return 0

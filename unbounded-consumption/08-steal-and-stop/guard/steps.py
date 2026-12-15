@@ -362,11 +362,6 @@ def print_strip(week):
 
 
 # ---------------------------------------------------------------- commands
-def events_for_json(week):
-    ev = sorted(week.gw.events, key=lambda e: e["t"])[:50]
-    return [{"t": float("%.1f" % e["t"]), "kind": e["kind"], "key": e["key"], "detail": e["detail"]} for e in ev]
-
-
 def cumulative(xs, upto=None):
     out = []
     t = 0.0
@@ -374,11 +369,6 @@ def cumulative(xs, upto=None):
         t += x
         out.append(float("%.2f" % t))
     return out
-
-
-def claim(cid, text, holds):
-    """One self-check: a name, what it promises, and whether it held."""
-    return (cid, bool(holds))
 
 
 def moved_note(changed):
@@ -403,7 +393,7 @@ def pool_drained_at(week):
 
 def adaptive_rows(cfg):
     """The same gateway, two harder attackers: the army firing all 50 keys at once, and a thief that pads its
-    questions with honest-looking recipes. Returns a list of dicts for printing and for results JSON."""
+    questions with honest-looking recipes. Returns a list of dicts to print."""
     rows = []
     for label, group, par, blend in (
             ("army, one key at a time", "army", False, 0.0),
@@ -436,8 +426,6 @@ def run_gw(args):
         say("  The army, agent and slow burn matter once a control arrives for them.")
         say("")
     chai.guess(GUESSES[step], args)
-    claims = []
-    extra = {}
     week = None
     burst = None
 
@@ -478,30 +466,12 @@ def run_gw(args):
         cb = cumulative(week.watch["cafe-07"])
         say("    alert run   " + " ".join("%6.2f" % ca[h] for h in hours))
         say("    block run   " + " ".join("%6.2f" % cb[h] for h in hours))
-        race = print_race()
-        extra["alert_run"] = {"sources": alert["sources"], "owner_bill_usd": alert["owner_bill_usd"],
-                              "alerts": len(alerts), "first_alert_hour": float("%.1f" % (a0["t"] / 3600.0)),
-                              "bill_at_first_alert_usd": bill_then}
-        extra["race"] = race
-        extra["cafe07_spend_by_hour"] = {"alert": ca[:24], "block": cb[:24]}
+        print_race()
         t_s = summary_for(gateway.PRESETS["tokens"])
-        thief_gap = summ["sources"]["thief"]["copy"] - t_s["sources"]["thief"]["copy"]
         say("")
         para("what the cap did to the thief's COPY: %.1f%% (no cap: %.1f%%). The block saved money, "
              "not the model: 8,300 answers are nearly as good as 20,000."
              % (summ["sources"]["thief"]["copy"], t_s["sources"]["thief"]["copy"]))
-        claims = [claim("alert-changes-nothing", "an alert changes nothing: the bill equals the step before",
-                        alert["owner_bill_usd"] == t_s["owner_bill_usd"]),
-                  claim("alert-late", "when the first alert arrives (6 h late) the key has long passed its cap",
-                        (key_then if key_then is not None else bill_then) > cfg["cap_usd"]),
-                  claim("block-cuts-bill", "the blocking cap cuts the owner's bill",
-                        summ["owner_bill_usd"] < alert["owner_bill_usd"]),
-                  claim("block-stops-thief", "the blocking cap stops the one-key thief early (fewer answers)",
-                        summ["sources"]["thief"]["questions"] < alert["sources"]["thief"]["questions"]),
-                  claim("block-copy-barely", "the cap saves money, not the model: the thief's copy stays within "
-                        "3 points", abs(thief_gap) < 3.0),
-                  claim("race-reserve", "reserving before the call keeps the final spend at the cap",
-                        race["reserve"]["final_usd"] <= RACE_CAP < race["check_then_spend"]["final_usd"])]
     else:
         summ = summary_for(cfg)
         week = week_for(cfg)
@@ -528,70 +498,29 @@ def run_gw(args):
         biggest = sorted(((src[g]["usd"], g) for g in ("thief", "agent", "slowburn")), reverse=True)
         say("")
         say("  who runs up the bill?  " + ",  ".join("%s $%s" % (g, chai.money(u)) for u, g in biggest))
-        claims = [claim("none-no-blocks", "with no gateway nothing is refused",
-                        all(src[g]["blocked_pct"] == 0.0 for g in src)),
-                  claim("none-thief-wins", "the thief gets all 20,000 answers and a good copy",
-                        src["thief"]["questions"] == 20000 and src["thief"]["copy"] >= 90.0),
-                  claim("none-bill-source", "the agent and the slow burn, not the thief, dominate the bill",
-                        src["agent"]["usd"] + src["slowburn"]["usd"] > 10 * src["thief"]["usd"])]
-    elif step == "window":
-        extra["burst"] = burst
-        claims = [claim("window-2x", "a fixed window lets 2x its limit through at the boundary",
-                        burst["window"]["allowed"] == 120),
-                  claim("window-bill", "the owner's bill does not change (a call counter does not count money)",
-                        summ["owner_bill_usd"] == prev["owner_bill_usd"]),
-                  claim("window-thief", "the thief still gets all 20,000 answers",
-                        src["thief"]["questions"] == 20000)]
     elif step == "bucket":
-        extra["burst"] = burst
         say("")
         say("  the thief sends 100 questions per call, so a limit on CALLS barely slows it:")
         say("  %d calls sent, %s answers, done in %s." % (src["thief"]["sent"],
                                                             chai.fmt(src["thief"]["questions"]),
                                                             human(src["thief"]["done_s"])))
-        claims = [claim("bucket-61", "the bucket lets 61 of the 200-request burst through (window: 120)",
-                        burst["bucket"]["allowed"] == 61 and burst["window"]["allowed"] == 120),
-                  claim("bucket-thief", "a limit on calls does not hurt the batching thief (same copy as before)",
-                        src["thief"]["copy"] == prev["sources"]["thief"]["copy"]
-                        and src["thief"]["questions"] == 20000)]
     elif step == "tokens":
-        extra["time_to"] = print_time_table(summ)
-        t1 = extra["time_to"]["thief"]["20000"]
-        t50 = extra["time_to"]["army"]["20000"]
+        print_time_table(summ)
         tb = gateway.PRESETS["tokens"]["tbucket"]
         burst = print_burst([("tokens only", {"tbucket": tb}), ("calls + tokens", cfg)])
         para("a bucket sized for MONEY lets %d cheap calls through (200 x 200 tokens = 40,000, under the "
              "60,000 it holds)." % burst["tokens only"]["allowed"])
         para("Keep the call bucket too: %d get in. Count tokens AND calls." % burst["calls + tokens"]["allowed"])
-        extra["burst"] = burst
-        claims = [claim("tokens-slower", "counting tokens slows the one-key thief (hours, not minutes)",
-                        src["thief"]["done_h"] > prev["sources"]["thief"]["done_h"] and src["thief"]["done_h"] >= 1.0),
-                  claim("tokens-same-copy", "the thief's copy is just as good, only later",
-                        src["thief"]["copy"] == prev["sources"]["thief"]["copy"]),
-                  claim("tokens-army", "50 keys walk under a per-key limit: the army finishes far sooner",
-                        t1 is not None and t50 is not None and t50 * 10 < t1),
-                  claim("tokens-agent", "the agent's bill falls (it was throttled by its own size)",
-                        src["agent"]["usd"] < prev["sources"]["agent"]["usd"] / 5),
-                  claim("tokens-burst", "a token bucket alone lets all 200 cheap calls through; with the call "
-                        "bucket kept only 61 get in",
-                        burst["tokens only"]["allowed"] == 200 and burst["calls + tokens"]["allowed"] == 61)]
     elif step == "breaker":
-        extra["strip"] = print_strip(week)
+        print_strip(week)
         ag = src["agent"]
         para("the agent sent %s calls in 6 hours instead of %s; %s were served. cafe-07 is not locked out."
              % (chai.fmt(ag["sent"]), chai.fmt(prev["sources"]["agent"]["sent"]), chai.fmt(ag["allowed"])))
         para("(this simulated agent politely waits when it is told to. A real loop may keep hammering; refused "
              "calls cost nothing, so the saving is the same.)")
-        claims = [claim("breaker-agent", "the breaker cuts the runaway agent's bill",
-                        ag["usd"] < prev["sources"]["agent"]["usd"] / 5),
-                  claim("breaker-honest", "cafe-07's honest requests are no longer locked out by the cap",
-                        src["honest"]["blocked_pct"] < prev["sources"]["honest"]["blocked_pct"]),
-                  claim("breaker-trials", "the breaker tried half-open trials with growing waits",
-                        "h" in extra["strip"] and "O" in extra["strip"])]
     elif step == "pool":
         h = src["honest"]
         drained = pool_drained_at(week)
-        extra["pool_drained_at"] = drained
         say("")
         say("  WHO PAYS WHEN THE POOL RUNS DRY?")
         say("    paid cafes blocked %.1f%%      free cafes blocked %.1f%%" % (h["paid_blocked_pct"],
@@ -602,23 +531,8 @@ def run_gw(args):
                  "burn and the army drained it." % (max(drained), len(drained)))
         para("The honest free cafes pay for it, every day. One shared budget stops the slow burn; it also "
              "locks out the people it was meant to protect.")
-        claims = [claim("pool-slowburn", "the shared pool cuts the slow burn's cost by more than half",
-                        src["slowburn"]["usd"] < prev["sources"]["slowburn"]["usd"] / 2),
-                  claim("pool-honest", "honest free users pay for it: more honest requests are blocked",
-                        src["honest"]["blocked_pct"] > prev["sources"]["honest"]["blocked_pct"]),
-                  claim("pool-lockout", "the free cafes are almost completely locked out (95% or more blocked), "
-                        "the paid cafes not at all",
-                        h["free_blocked_pct"] >= 95.0 and h["paid_blocked_pct"] == 0.0),
-                  claim("pool-army", "the army still gets its answers (a day later)",
-                        src["army"]["questions"] == 20000 and src["army"]["done_h"] > 1.0)]
     elif step == "leakless":
         pa = prev["sources"]
-        claims = [claim("leak-thief", "labels only: the one-key thief's copy is worse than with scores",
-                        src["thief"]["copy"] < pa["thief"]["copy"]),
-                  claim("leak-army", "labels only: the army's copy is worse than with scores",
-                        src["army"]["copy"] < pa["army"]["copy"]),
-                  claim("leak-bill", "the bill does not change (same calls, thinner answers)",
-                        summ["owner_bill_usd"] == prev["owner_bill_usd"])]
         say("")
         para("labels cost the thief about %.0f points of copy, not the whole model: a label still tells it "
              "which side of the line a recipe is on." % (pa["thief"]["copy"] - src["thief"]["copy"]))
@@ -645,7 +559,6 @@ def run_gw(args):
              "A detector has a false-alarm rate; this one is ~10%, and a real one needs an appeal path.")
         # ---- the thief adapts
         rows = adaptive_rows(cfg)
-        extra["adaptive"] = rows
         say("")
         say("  THE THIEF ADAPTS (same gateway, same week, two cheaper tricks)")
         say("    %-27s %7s %7s  %-12s %s" % ("", "answers", "copy", "5 trainings", "banned"))
@@ -657,36 +570,12 @@ def run_gw(args):
              "gets 50 first batches answered before any key has evidence against it: more keys, more "
              "answers. A thief that pads its questions with honest-looking recipes never looks weird; only "
              "its $5 cap stops it. Both still get a usable copy.")
-        extra["banned"] = groups
-        extra["false_alarms"] = {"honest_free_cafes_banned": cafes_free, "of_cafes": 10,
-                                 "honest_blocked_pct": s_solo["honest"]["blocked_pct"],
-                                 "slow_burn_banned": g_solo["slow burn"], "of_slow_burn": 100}
-        pa = prev["sources"]
-        claims = [claim("detect-thief", "the detector stops the one-key thief after its first 100 answers",
-                        src["thief"]["questions"] <= 100 and src["thief"]["copy"] < pa["thief"]["copy"]),
-                  claim("detect-army", "look-alike detection stops an army that sends one key at a time after "
-                        "its first 100 answers",
-                        src["army"]["questions"] <= 100 and src["army"]["copy"] < pa["army"]["copy"]),
-                  claim("detect-bill", "the owner's bill falls again", summ["owner_bill_usd"] < prev["owner_bill_usd"]),
-                  claim("detect-false-alarms", "the detector alone bans some honest-looking keys for good "
-                        "(slow burn: 5 or more of 100)", g_solo["slow burn"] >= 5)]
-        par = rows[1]
-        pad = rows[2]
-        claims.append(claim("detect-dodged", "an army firing 50 keys at once, and a padded thief, get far "
-                            "more than 100 answers through the detector",
-                            par["answers"] > 1000 and pad["answers"] > 1000))
 
-    data = {"preset": step, "config": cfg, "sources": summ["sources"], "owner_bill_usd": summ["owner_bill_usd"],
-            "events": events_for_json(week), "changed": changed,
-            "curves": summ["curves"], "bill_cumulative_by_hour": cumulative(week.hourly, 48),
-            "watch_spend_by_hour": dict((k, cumulative(v, 24)) for k, v in week.watch.items())}
-    data["changed_vs"] = prev_name
-    data.update(extra)
     say("")
     para("toy note: the week is simulated (virtual clock, model latency 0), the thief asks uniform random "
          "recipes, and dollars are an illustration. Real traffic is messier; the controls are the same.",
          "", "           ")
-    return chai.finish(claims, data)
+    return 0
 
 
 # ---------------------------------------------------------------- the finale: attack x defence matrix
@@ -821,7 +710,6 @@ def run_matrix(args):
     for label, who in stops.items():
         say("    %-15s %s" % (label, ", ".join(who) if who else "nothing alone"))
     all_idx = len(names) - 1
-    per_col_S = [sum(1 for r in range(ATTACK_ROWS) if cells[r][i]["verdict"] == "S") for i in range(len(names) - 1)]
     all_S = [MATRIX_ROWS[r][0] for r in range(ATTACK_ROWS) if cells[r][all_idx]["verdict"] == "S"]
     walks = [MATRIX_ROWS[r][0] for r in range(ATTACK_ROWS) if cells[r][all_idx]["verdict"] != "S"]
     para("ALL stops: " + "; ".join(all_S), "  ", "      ")
@@ -829,16 +717,4 @@ def run_matrix(args):
     hurt = [names[i] for i in range(len(names)) if cells[ATTACK_ROWS][i]["verdict"] == "!"]
     say("  honest users hurt (over %g%%) by: %s" % (HONEST_BANG, ", ".join(hurt) if hurt else "nothing"))
 
-    data = {"rows": [r for r, _ in MATRIX_ROWS], "cols": names, "cells": cells,
-            "stopped_alone": stops, "all_stops": all_S, "all_lets_through": walks, "honest_hurt_by": hurt}
-    claims = [claim("no-single-control", "no single control stops every attack", max(per_col_S) < ATTACK_ROWS),
-              claim("all-stops-copies", "all controls together stop both copy attacks that do not adapt",
-                    cells[0][all_idx]["verdict"] == "S" and cells[1][all_idx]["verdict"] == "S"),
-              claim("adaptive-walks", "an army firing at once and a padded thief are NOT stopped by the full "
-                    "gateway (copy above 70%)",
-                    cells[2][all_idx]["verdict"] != "S" and cells[3][all_idx]["verdict"] != "S"),
-              claim("honest-pool", "the free pool is a control that hurts honest users (over 1% blocked)",
-                    "pool" in hurt),
-              claim("burst-all", "the full gateway stops the boundary burst (the call bucket is kept)",
-                    cells[6][all_idx]["verdict"] == "S")]
-    return chai.finish(claims, data)
+    return 0

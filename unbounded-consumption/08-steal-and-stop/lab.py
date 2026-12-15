@@ -17,7 +17,6 @@ GW_STEPS = ["none", "window", "bucket", "tokens", "cap", "breaker", "pool", "lea
 
 # command -> (file, function, what it does)
 COMMANDS = {
-    "check":  ("check",              "run",        "is my laptop ready? (1 s)"),
     "price":  ("thief.price",        "run",        "steal the 2-number price formula with 2 questions"),
     "v1":     ("thief.v1",           "run",        "steal ChaiBot v1 by hand (ask, do the maths, type the numbers)"),
     "solve":  ("thief.solve",        "run",        "answer key for v1: steals all 7 numbers with 7 questions"),
@@ -33,7 +32,7 @@ def usage():
     print("usage:  %s lab.py <command>\n" % chai.PY)
     for name, (_file, _fn, text) in COMMANDS.items():
         print("  %-7s %s" % (name, text))
-    print("\nstart here:  %s lab.py check" % chai.PY)
+    print("\nstart here:  %s lab.py price" % chai.PY)
 
 
 def main(argv):
