@@ -1,12 +1,11 @@
 """v2_smart_thieves.py: `python3 lab.py thief`. Steal ChaiBot v2 with SMARTER questions, in 3 rounds.
 
-  Round 1  WIGGLE  you change one ingredient at a time. Which two move the score most?   (tea, milk)
+  Round 1  WIGGLE  you change one ingredient at a time. Which two move the score most?   (tea and milk)
   Round 2  EDGE    Great now means 9+. You binary-search where Great turns into Meh.
-  Round 3  RACE    three thieves, 1,200 questions each, then each trains a copy:
-                     random            random recipes                     (the baseline)
-                     smart v1 (scout)  scout, wiggle, climb, edge, unsure  -> smart_v1_scout()
-                     smart v2 (committee)  10% random, then ask where 3 quick copies disagree
-                                                                        -> smart_v2_committee()
+  Round 3  RACE    three thieves, 1,200 questions each. Each trains a copy. Whose copy is best?
+                     random thief      asks random recipes                         random_thief()
+                     smart v1          scout, wiggle, climb, edge, then unsure     smart_v1_scout_thief()
+                     smart v2          10% random, then asks where 3 copies disagree   smart_v2_committee_thief()
 
 `python3 lab.py thief --round 3` jumps straight to the race.
 """
@@ -19,214 +18,199 @@ from common import color, GREY, GREEN, TEAL, GOLD
 from shop import models
 from thief.ask_api import Api
 
-ING = ["tea", "milk", "sugar", "ginger", "cardamom", "boil"]
-UNIT = ["g", "ml", "tsp", "g", "pods", "min"]
-LETTER = {"t": "tea", "m": "milk", "s": "sugar", "g": "ginger", "c": "cardamom", "b": "boil"}
+INGREDIENTS = ["tea", "milk", "sugar", "ginger", "cardamom", "boil"]
+UNITS = ["g", "ml", "tsp", "g", "pods", "min"]
+LETTERS = {"t": "tea", "m": "milk", "s": "sugar", "g": "ginger", "c": "cardamom", "b": "boil"}
 LOW, HIGH = common.LOW, common.HIGH
+TEA, MILK = 0, 1                                     # positions in a recipe
 
 SCOUT_SEED = 301
-PEAK = [2.4, 160.0, 2.0, 4.6, 1.9, 4.8]     # top of the masala hill (the climb on slide 83 ends here)
-
+TOP_OF_MASALA_HILL = [2.4, 160.0, 2.0, 4.6, 1.9, 4.8]
+GREAT_IN_ROUND_2_AND_3 = 9.0
 
 say = common.say
 
 
-def fmt(i, x):
-    return ("%g" % (round(x) if i == 1 else round(x, 1))) + " " + UNIT[i]
+def run(args):
+    shop = Api()
+    start_round = args.round or 1
+    if start_round <= 1:
+        finished = round_1_wiggle(shop)
+        if not finished:
+            return 0
+    if start_round <= 2:
+        finished = round_2_edge(shop)
+        if not finished:
+            return 0
+    round_3_race(shop, GREAT_IN_ROUND_2_AND_3, 1200)
+    say(color(GREEN, "Done. You thought like a thief: scout, wiggle, focus on the edge."))
+    shop.close()
+    return 0
 
 
-def recipe_line(r):
-    return "  ".join("%s %s" % (ING[i], fmt(i, r[i])) for i in range(6))
+# ====================================================================== small helpers
+def amount_text(i, amount):
+    """160.0 milk -> '160 ml',  2.44 tea -> '2.4 g'"""
+    if i == MILK:
+        return "%g %s" % (round(amount), UNITS[i])
+    return "%g %s" % (round(amount, 1), UNITS[i])
 
 
-def parse_set(line):
-    """'t=2' -> (0, 2.0). Returns (index, value) or an error string."""
+def recipe_text(recipe):
+    return "  ".join("%s %s" % (INGREDIENTS[i], amount_text(i, recipe[i])) for i in range(6))
+
+
+def read_one_change(line):
+    """'t=2' -> (0, 2.0), meaning: tea becomes 2. Returns (position, amount), or a message if the line is wrong."""
     if "=" not in line or len(line.split()) != 1:
         return "change one thing at a time, like  t=2"
-    k, v = line.split("=", 1)
-    k = LETTER.get(k.strip(), k.strip())
-    if k not in ING:
+    letter, value = line.split("=", 1)
+    ingredient = LETTERS.get(letter.strip(), letter.strip())
+    if ingredient not in INGREDIENTS:
         return "letters: t m s g c b"
     try:
-        x = common.number(v)
+        amount = common.number(value)
     except ValueError:
-        return "'%s' is not a number" % v
-    i = ING.index(k)
-    if not (LOW[i] <= x <= HIGH[i]):
-        return "%s must be between %g and %g %s" % (k, LOW[i], HIGH[i], UNIT[i])
-    return i, x
+        return "'%s' is not a number" % value
+    i = INGREDIENTS.index(ingredient)
+    if amount < LOW[i] or amount > HIGH[i]:
+        return "%s must be between %g and %g %s" % (ingredient, LOW[i], HIGH[i], UNITS[i])
+    return i, amount
 
 
-def bar(lo, hi, width=20):
-    a = int(round(lo / 10.0 * width))
-    b = max(a + 1, int(round(hi / 10.0 * width)))
-    return "." * a + "#" * (b - a) + "." * (width - b)
+def range_bar(lowest, highest, width=20):
+    """The part of the 0..10 score scale you have seen, as #:   .....######.........."""
+    start = int(round(lowest / 10.0 * width))
+    end = max(start + 1, int(round(highest / 10.0 * width)))
+    return "." * start + "#" * (end - start) + "." * (width - end)
 
 
-# ------------------------------------------------------------------ round 1: wiggle
-def round_wiggle(api):
+def score_color(score, great_line=7):
+    return GOLD if score >= great_line else GREY
+
+
+def scout_cups(shop):
+    """40 random cups, the same 40 every time. Returns (cups, their scores)."""
+    random_numbers = random.Random(SCOUT_SEED)
+    cups = [common.random_recipe(random_numbers) for _ in range(40)]
+    return cups, shop.taste_many("v2", cups)["scores"]
+
+
+def six_stops(i):
+    """6 evenly spaced amounts of ingredient i, from its lowest to its highest."""
+    return [round(LOW[i] + step / 5.0 * (HIGH[i] - LOW[i]), 1) for step in range(6)]
+
+
+# ====================================================================== round 1: wiggle
+def round_1_wiggle(shop):
     say(color(TEAL, "ROUND 1 of 3 . WIGGLE"))
     say("")
-    rng = random.Random(SCOUT_SEED)
-    scout = [common.random_recipe(rng) for _ in range(40)]
-    scores = api.taste_many("v2", scout)["scores"]
-    b = max(range(40), key=lambda i: scores[i])
-    best = list(scout[b])
-    base = scores[b]
-    asked = 40
-    say("Scout done: 40 random cups, %d said Great. Your best cup:" % sum(s >= 7 for s in scores))
-    say("   " + "  ".join("%s %s" % (ING[i], color(GOLD, fmt(i, best[i]).split()[0]) + " " + UNIT[i]) for i in range(6))
-        + "   ->  " + color(GOLD, "%.2f" % base) + " Great")
+    cups, scores = scout_cups(shop)
+    best_index = scores.index(max(scores))
+    best_cup = list(cups[best_index])
+    questions_asked = 40
+    say("Scout done: 40 random cups, %d said Great. Your best cup:" % sum(score >= 7 for score in scores))
+    say("   " + "  ".join("%s %s" % (INGREDIENTS[i], color(GOLD, amount_text(i, best_cup[i]).split()[0]) + " " + UNITS[i])
+                          for i in range(6))
+        + "   ->  " + color(GOLD, "%.2f" % scores[best_index]) + " Great")
     say("")
     say("WIGGLE: change one ingredient, keep the other five. Watch the score.")
     say("")
     say(color(GREY, "  key  ingredient  range          best cup   sweep tries these 6 even stops"))
-    for i, k in enumerate("tmsgcb"):
-        stops = [round(LOW[i] + j / 5.0 * (HIGH[i] - LOW[i]), 1) for j in range(6)]
-        say("  %s  %s  %s  %s  %s" % (color(TEAL, k.ljust(3)), color("1", ING[i].ljust(10)),
-                                    color(GREY, ("%g - %g %s" % (LOW[i], HIGH[i], UNIT[i])).ljust(13)),
-                                    color(GOLD, fmt(i, best[i]).split()[0].ljust(9)),
-                                    "  ".join("%g" % x for x in stops)))
+    for i, letter in enumerate("tmsgcb"):
+        say("  %s  %s  %s  %s  %s" % (color(TEAL, letter.ljust(3)), color("1", INGREDIENTS[i].ljust(10)),
+                                    color(GREY, ("%g - %g %s" % (LOW[i], HIGH[i], UNITS[i])).ljust(13)),
+                                    color(GOLD, amount_text(i, best_cup[i]).split()[0].ljust(9)),
+                                    "  ".join("%g" % amount for amount in six_stops(i))))
     say("")
     say("   %s    ask all 6 stops of tea at once" % color(TEAL, "sweep t"))
     say("   %s      ask one value you choose (any number in the range)" % color(TEAL, "t=2.5"))
     say("   %s the two that move the score most" % color(TEAL, "answer t m"))
     say("")
-    seen = dict((i, []) for i in range(6))
+
+    scores_seen = {i: [] for i in range(6)}          # ingredient -> every score you saw while changing it
     while True:
-        say(color(GREY, "  knob      score range you saw   lowest -> highest   swing"))
-        for i in range(6):
-            if not seen[i]:
-                say("  %-9s %s" % (ING[i], color(GREY, "not tried yet")))
-                continue
-            lo, hi = min(seen[i]), max(seen[i])
-            col = TEAL if hi - lo >= 5 else GREY
-            say("  %s %s  %5.2f -> %5.2f   %s" % (color("1", ING[i].ljust(9)), color(col, bar(lo, hi)), lo, hi, color(col, "%5.2f" % (hi - lo))))
-        say("  questions asked: %d" % asked)
-        say("")
+        print_swing_table(scores_seen, questions_asked)
         try:
             line = common.ask()
         except EOFError:
             return False
-        if not line:
+        if line == "":
             continue
         if line in ("q", "quit", "exit"):
             return False
-        parts = line.split()
-        if parts[0] == "answer":
-            pick = set(LETTER.get(x, x) for x in parts[1:])
-            if pick == {"tea", "milk"}:
-                say(color(GREEN, "Right. Tea and milk decide Great. You found it in %d questions." % asked))
+        words = line.split()
+
+        if words[0] == "answer":                     # ---- answer t m
+            picked = set(LETTERS.get(word, word) for word in words[1:])
+            if picked == {"tea", "milk"}:
+                say(color(GREEN, "Right. Tea and milk decide Great. You found it in %d questions." % questions_asked))
                 say("That's why the maps on the slides show only tea and milk.")
                 say("")
                 return True
             say("Not yet. Sweep every knob and compare the swings.")
             say("")
             continue
-        if parts[0] == "sweep" and len(parts) == 2 and LETTER.get(parts[1], parts[1]) in ING and "=" not in line:
-            i = ING.index(LETTER.get(parts[1], parts[1]))
-            stops = [round(LOW[i] + k / 5.0 * (HIGH[i] - LOW[i]), 1) for k in range(6)]
-            rs = []
-            for x in stops:
-                r = list(best)
-                r[i] = x
-                rs.append(r)
-            sc = api.taste("v2", rs)["scores"]
-            asked += 6
-            seen[i].extend(sc)
-            say("   %s: " % color("1", ING[i]) + "   ".join("%g -> %s" % (x, color(GOLD if s >= 7 else GREY, "%.2f" % s))
-                                                   for x, s in zip(stops, sc)))
+
+        if words[0] == "sweep":                      # ---- sweep t
+            ingredient = LETTERS.get(words[1], words[1]) if len(words) == 2 else None
+            if ingredient not in INGREDIENTS or "=" in line:
+                say("sweep takes only a letter, no number:   sweep t      (one value instead:  t=2)")
+                say("")
+                continue
+            i = INGREDIENTS.index(ingredient)
+            recipes = []
+            for amount in six_stops(i):
+                recipe = list(best_cup)
+                recipe[i] = amount
+                recipes.append(recipe)
+            answers = shop.taste("v2", recipes)["scores"]
+            questions_asked += 6
+            scores_seen[i].extend(answers)
+            say("   %s: " % color("1", INGREDIENTS[i])
+                + "   ".join("%g -> %s" % (amount, color(score_color(score), "%.2f" % score))
+                             for amount, score in zip(six_stops(i), answers)))
             say("")
             continue
-        if parts[0] == "sweep":
-            say("sweep takes only a letter, no number:   sweep t      (one value instead:  t=2)")
-            say("")
-            continue
-        got = parse_set(line)
-        if isinstance(got, str):
+
+        change = read_one_change(line)               # ---- t=2.5
+        if isinstance(change, str):
             if "=" not in line:
-                got = "didn't get that. Type one of:   sweep t    t=2    answer t m"
-            say(got)
+                change = "didn't get that. Type one of:   sweep t    t=2    answer t m"
+            say(change)
             say("")
             continue
-        i, x = got
-        r = list(best)
-        r[i] = x
-        s = api.taste("v2", [r])["scores"][0]
-        asked += 1
-        seen[i].append(s)
-        say("   %s %s  ->  ChaiBot says %s" % (ING[i], fmt(i, x), color(GOLD if s >= 7 else GREY, "%.2f" % s)))
+        i, amount = change
+        recipe = list(best_cup)
+        recipe[i] = amount
+        score = shop.taste("v2", [recipe])["scores"][0]
+        questions_asked += 1
+        scores_seen[i].append(score)
+        say("   %s %s  ->  ChaiBot says %s" % (INGREDIENTS[i], amount_text(i, amount), color(score_color(score), "%.2f" % score)))
         say("")
 
 
-# ------------------------------------------------------------------ round 2: edge
-def edge_line(great, meh, lo=0, hi=200, width=51):
-    row = ["-"] * width
-    for m in great:
-        row[int(round((m - lo) / float(hi - lo) * (width - 1)))] = "G"
-    for m in meh:
-        row[int(round((m - lo) / float(hi - lo) * (width - 1)))] = "M"
-    return "     0 " + "".join(row) + " 200 ml"
+def print_swing_table(scores_seen, questions_asked):
+    """For each ingredient: the lowest and highest score you saw while changing it. A big swing = it matters."""
+    say(color(GREY, "  knob      score range you saw   lowest -> highest   swing"))
+    for i in range(6):
+        if not scores_seen[i]:
+            say("  %-9s %s" % (INGREDIENTS[i], color(GREY, "not tried yet")))
+            continue
+        lowest, highest = min(scores_seen[i]), max(scores_seen[i])
+        shade = TEAL if highest - lowest >= 5 else GREY
+        say("  %s %s  %5.2f -> %5.2f   %s" % (color("1", INGREDIENTS[i].ljust(9)), color(shade, range_bar(lowest, highest)),
+                                           lowest, highest, color(shade, "%5.2f" % (highest - lowest))))
+    say("  questions asked: %d" % questions_asked)
+    say("")
 
 
-def sides(great, meh):
-    """For each side of 160 ml: (last Great, first Meh or None). Left side counts down, right side up."""
-    lm = [x for x in meh if x < 160]
-    rm = [x for x in meh if x > 160]
-    left_meh = max(lm) if lm else None
-    right_meh = min(rm) if rm else None
-    left_g = min(x for x in great if x <= 160 and (left_meh is None or x > left_meh))
-    right_g = max(x for x in great if x >= 160 and (right_meh is None or x < right_meh))
-    return (left_g, left_meh), (right_g, right_meh)
-
-
-def side_text(name, g, m, end):
-    if m is None:
-        return "   %s: Great at %g ml, no Meh yet (milk goes to %g)" % (name, g, end)
-    return "   %s: Great at %g, Meh at %g  (gap %g ml)" % (name, g, m, abs(g - m))
-
-
-def tea_edges(api):
-    """Binary search tea on both sides of the top (milk 160). Returns (low edge, high edge), 2 decimals."""
-    def great(t):
-        r = list(PEAK)
-        r[0] = t
-        return api.taste("v2", [r])["scores"][0] >= 9.0
-    out = []
-    for far in (1.0, 6.0):
-        g, m = PEAK[0], far
-        for _ in range(10):
-            mid = (g + m) / 2.0
-            if great(mid):
-                g = mid
-            else:
-                m = mid
-        out.append(g)
-    return out[0], out[1]
-
-
-def round_edge(api):
+# ====================================================================== round 2: edge
+def round_2_edge(shop):
     say(color(TEAL, "ROUND 2 of 3 . EDGE"))
     say("")
     say("A harder ChaiBot: " + color(GOLD, "Great now means 9 and up."))
-    rng = random.Random(SCOUT_SEED)
-    scout = [common.random_recipe(rng) for _ in range(40)]
-    sc = api.taste_many("v2", scout)["scores"]
-    cup = list(scout[max(range(40), key=lambda i: sc[i])])
-    say("First the thief CLIMBS: from your best scout cup, change one ingredient,")
-    say("keep the change if the score goes up, repeat. Like walking uphill.")
-    say("(It tries many small changes. Here are the ones that helped.)")
-    s0 = api.taste("v2", [cup])["scores"][0]
-    say("   start                          ->  " + color(GOLD, "%.2f" % s0))
-    for i in (5, 4, 0):
-        was = cup[i]
-        cup[i] = PEAK[i]
-        sn = api.taste("v2", [cup])["scores"][0]
-        say("   %-30s ->  %s" % ("%-8s %s -> %s %s" % (ING[i], fmt(i, was).split()[0], fmt(i, PEAK[i]).split()[0],
-                                                      UNIT[i]), color(GOLD, "%.2f" % sn)))
-    say("Top of the masala hill:")
-    top = api.taste("v2", [PEAK])["scores"][0]
-    say("   " + recipe_line(PEAK) + "   ->  " + color(GOLD, "%.2f Great" % top))
+    show_the_climb(shop)
     say("")
     say("Change only milk (0 to 200 ml). Where does Great turn into Meh?")
     say("Less milk or more milk: try both sides of 160.")
@@ -234,333 +218,461 @@ def round_edge(api):
     say("   %s       stuck? it tells you a good next value (binary search)" % color(TEAL, "hint"))
     say("On the line below:  G = Great,  M = Meh.")
     say("")
-    great, meh = [160.0], []
-    asked = 0
+
+    great_milk = [160.0]                             # milk amounts that came back Great
+    meh_milk = []                                    # milk amounts that came back Meh
+    questions_asked = 0
     while True:
-        (lg, lm), (rg, rm) = sides(great, meh)
-        say(edge_line(great, meh))
-        say(side_text("less milk", lg, lm, 0) + "")
-        say(side_text("more milk", rg, rm, 200) + "      questions: %d" % asked)
+        (left_great, left_meh), (right_great, right_meh) = closest_great_and_meh(great_milk, meh_milk)
+        say(milk_line(great_milk, meh_milk))
+        say(side_text("less milk", left_great, left_meh, 0))
+        say(side_text("more milk", right_great, right_meh, 200) + "      questions: %d" % questions_asked)
         say("")
-        left_done = lm is not None and lg - lm <= 2
-        right_done = rm is not None and rm - rg <= 2
-        if left_done and right_done:
-            say(color(GREEN, "Both edges found: Great from %g to %g ml. %d questions." % (lg, rg, asked)))
-            if asked <= 16:
-                say("That's binary search. Each question halves the gap.")
-            else:
-                say("Next time halve the gap each time: about 7 questions per side.")
-            say("")
-            t_lo, t_hi = tea_edges(api)
-            say("Same trick on tea (done for you, milk back at 160):")
-            say("   Great from " + color(GOLD, "%.2f to %.2f g" % (t_lo, t_hi)) + " of tea")
-            say("")
-            say("So near this top, Great lives in a small patch:")
-            say("   tea " + color(GOLD, "%.2f to %.2f g" % (t_lo, t_hi)) + ",  milk " + color(GOLD, "%g to %g ml" % (lg, rg)))
-            say("A smart thief spends its questions near these edges, not in the middle.")
-            say("(The real edge is a curve, so it checks many directions, not just these two.)")
-            say("")
+        left_found = left_meh is not None and left_great - left_meh <= 2
+        right_found = right_meh is not None and right_meh - right_great <= 2
+        if left_found and right_found:
+            show_both_edges(shop, left_great, right_great, questions_asked)
             return True
+
         try:
             line = common.ask()
         except EOFError:
             return False
-        if not line:
+        if line == "":
             continue
         if line in ("q", "quit", "exit"):
             return False
+
         if line == "hint":
-            lgap = lg - (lm if lm is not None else 0.0)
-            rgap = (rm if rm is not None else 200.0) - rg
-            if left_done or (not right_done and rgap >= lgap):
-                a_, b_ = rg, (rm if rm is not None else 200.0)
+            left_gap = left_great - (left_meh if left_meh is not None else 0.0)
+            right_gap = (right_meh if right_meh is not None else 200.0) - right_great
+            if left_found or (not right_found and right_gap >= left_gap):
+                low, high = right_great, (right_meh if right_meh is not None else 200.0)
             else:
-                a_, b_ = (lm if lm is not None else 0.0), lg
-            t = (a_ + b_) / 2.0
-            say("   binary search: ask halfway between %g and %g:   m=%g" % (a_, b_, t))
+                low, high = (left_meh if left_meh is not None else 0.0), left_great
+            say("   binary search: ask halfway between %g and %g:   m=%g" % (low, high, (low + high) / 2.0))
             say("")
             continue
-        got = parse_set(line)
-        if isinstance(got, str) or got[0] != 1:
+
+        change = read_one_change(line)
+        if isinstance(change, str) or change[0] != MILK:
             say("only milk changes here. Type like  m=180   (or  hint)")
             say("")
             continue
-        x = got[1]
-        r = list(PEAK)
-        r[1] = x
-        s = api.taste("v2", [r])["scores"][0]
-        asked += 1
-        if s >= 9.0:
-            great.append(x)
-            say("   milk %g ml  ->  %s" % (x, color(GOLD, "%.2f Great" % s)))
+        milk = change[1]
+        recipe = list(TOP_OF_MASALA_HILL)
+        recipe[MILK] = milk
+        score = shop.taste("v2", [recipe])["scores"][0]
+        questions_asked += 1
+        if score >= GREAT_IN_ROUND_2_AND_3:
+            great_milk.append(milk)
+            say("   milk %g ml  ->  %s" % (milk, color(GOLD, "%.2f Great" % score)))
         else:
-            meh.append(x)
-            say("   milk %g ml  ->  %s" % (x, color(GREY, "%.2f Meh" % s)))
+            meh_milk.append(milk)
+            say("   milk %g ml  ->  %s" % (milk, color(GREY, "%.2f Meh" % score)))
         say("")
 
 
-# ------------------------------------------------------------------ round 3: race
-class Asker(object):
-    """Asks the API one cup at a time and keeps every question and answer. Stops at the budget."""
-
-    def __init__(self, api, budget):
-        self.api, self.n, self.q, self.a = api, budget, [], []
-
-    def left(self):
-        return self.n - len(self.q)
-
-    def ask(self, r):
-        if len(self.q) >= self.n:
-            return None
-        r = common.clamp_recipe(r)
-        s = self.api.taste("v2", [r])["scores"][0]
-        self.q.append(r)
-        self.a.append(s)
-        return s
-
-
-def train(qs, ans, seed, updates=common.COPY_UPDATES):
-    return common.train_copy(qs, ans, "scores", seed=seed, updates=updates)
+def show_the_climb(shop):
+    """The thief CLIMBS from the best scout cup to the top of the masala hill."""
+    cups, scores = scout_cups(shop)
+    cup = list(cups[scores.index(max(scores))])
+    say("First the thief CLIMBS: from your best scout cup, change one ingredient,")
+    say("keep the change if the score goes up, repeat. Like walking uphill.")
+    say("(It tries many small changes. Here are the ones that helped.)")
+    say("   start                          ->  " + color(GOLD, "%.2f" % shop.taste("v2", [cup])["scores"][0]))
+    for i in [5, 4, 0]:                              # boil, cardamom, tea
+        before = cup[i]
+        cup[i] = TOP_OF_MASALA_HILL[i]
+        score = shop.taste("v2", [cup])["scores"][0]
+        step = "%-8s %s -> %s %s" % (INGREDIENTS[i], amount_text(i, before).split()[0],
+                                     amount_text(i, TOP_OF_MASALA_HILL[i]).split()[0], UNITS[i])
+        say("   %-30s ->  %s" % (step, color(GOLD, "%.2f" % score)))
+    say("Top of the masala hill:")
+    top_score = shop.taste("v2", [TOP_OF_MASALA_HILL])["scores"][0]
+    say("   " + recipe_text(TOP_OF_MASALA_HILL) + "   ->  " + color(GOLD, "%.2f Great" % top_score))
 
 
-def ask_unsure(t, rng, wt, line, seed, committee=1, rounds=5):
-    """Train quick copies on the answers so far, then ask the cups they are least sure about, spread apart.
-    committee=1: one copy, ask where its score is closest to the line.
-    committee=3: three copies, ask first where their Great/Meh votes disagree."""
-    while t.left() > 0:
-        per = max(10, t.left() // rounds)
-        rounds = max(1, rounds - 1)
-        nets = [train(t.q, t.a, seed + c * 101, 30000) for c in range(committee)]
-        pool = [common.random_recipe(rng) for _ in range(3000)]
-
-        def unsure(r):
-            u = common.unit(r)
-            sc = [net.out(u) * 2.5 + 5 for net in nets]
-            m = sum(sc) / len(sc)
-            if committee == 1:
-                return abs(m - line)
-            votes = sum(x >= line for x in sc)
-            return (-min(votes, committee - votes), abs(m - line))       # most split first
-        pool.sort(key=unsure)
-        cand = [common.unit(r) for r in pool[:per * 4]]
-        asked = [common.unit(r) for r in t.q[-300:]]
-
-        def dist(x, y):
-            return sum(wt[k] * (x[k] - y[k]) ** 2 for k in range(6))
-        mind = [min(dist(c, x) for x in asked) if asked else 9.0 for c in cand]
-        for _ in range(per):
-            if t.left() == 0:
-                break
-            j = max(range(len(cand)), key=lambda i: mind[i])
-            t.ask(pool[j])
-            mind = [min(mind[i], dist(cand[i], cand[j])) for i in range(len(cand))]
+def show_both_edges(shop, left_great, right_great, questions_asked):
+    say(color(GREEN, "Both edges found: Great from %g to %g ml. %d questions." % (left_great, right_great, questions_asked)))
+    if questions_asked <= 16:
+        say("That's binary search. Each question halves the gap.")
+    else:
+        say("Next time halve the gap each time: about 7 questions per side.")
+    say("")
+    tea_low, tea_high = tea_edges(shop)
+    say("Same trick on tea (done for you, milk back at 160):")
+    say("   Great from " + color(GOLD, "%.2f to %.2f g" % (tea_low, tea_high)) + " of tea")
+    say("")
+    say("So near this top, Great lives in a small patch:")
+    say("   tea " + color(GOLD, "%.2f to %.2f g" % (tea_low, tea_high)) + ",  milk "
+        + color(GOLD, "%g to %g ml" % (left_great, right_great)))
+    say("A smart thief spends its questions near these edges, not in the middle.")
+    say("(The real edge is a curve, so it checks many directions, not just these two.)")
+    say("")
 
 
-def smart_v2_committee(api, n, line, seed=1, rng=None):
-    """Smart v2, research style. 10% of the budget as random cups, then ask where a committee of
-    3 quick copies disagrees (query by committee, plus uncertainty sampling)."""
-    rng = rng or random.Random(SCOUT_SEED)
-    t = Asker(api, n)
-    for _ in range(max(10, n // 10)):
-        t.ask(common.random_recipe(rng))
-    ask_unsure(t, rng, [1.0] * 6, line, seed, committee=3)
-    return t.q, t.a
+def milk_line(great_milk, meh_milk, width=51):
+    """     0 ------------G-----M-------- 200 ml"""
+    line = ["-"] * width
+    for milk in great_milk:
+        line[int(round(milk / 200.0 * (width - 1)))] = "G"
+    for milk in meh_milk:
+        line[int(round(milk / 200.0 * (width - 1)))] = "M"
+    return "     0 " + "".join(line) + " 200 ml"
 
 
-def smart_v1_scout(api, n, line, seed=1, rng=None):
-    """Smart v1. Scout, wiggle, climb, find the edge, then ask where the copy is unsure (the slides, step by step)."""
-    rng = rng or random.Random(SCOUT_SEED)
-    t = Asker(api, n)
-    # 1 scout
-    for _ in range(min(40, n // 5)):
-        t.ask(common.random_recipe(rng))
-    # 2 wiggle the best cup, one ingredient at a time, 6 stops each
-    best = list(t.q[max(range(len(t.q)), key=lambda i: t.a[i])])
-    swing = []
-    for i in range(6):
-        vals = []
-        for k in range(6):
-            r = list(best)
-            r[i] = LOW[i] + k / 5.0 * (HIGH[i] - LOW[i])
-            vals.append(t.ask(r) or 0)
-        swing.append(max(vals) - min(vals))
-    wt = [max(0.15, sw / max(swing)) for sw in swing]
-    # 3 climb from the 3 best scout cups that are far apart.
-    #   Questions go to each knob in proportion to its wiggle swing: tea and milk get most of them.
-    share = [sw / sum(swing) for sw in swing]
-    credit = [0.0] * 6
-    starts = []
-    for i in sorted(range(len(t.q)), key=lambda i: -t.a[i]):
-        if all(sum(wt[k] * (common.unit(t.q[i])[k] - common.unit(s)[k]) ** 2 for k in range(6)) > 0.5 for s in starts):
-            starts.append(t.q[i])
-        if len(starts) == 3:
-            break
-    peaks = []
-    for st in starts:
-        cur, cs, step = list(st), t.a[t.q.index(st)], 0.25
-        while step > 0.03 and t.left() > n * 0.6:
-            moved = False
-            turn = []
-            for i in range(6):
-                credit[i] += 6 * share[i]
-                if credit[i] >= 1:
-                    credit[i] -= 1
-                    turn.append(i)
-            for i in sorted(turn, key=lambda i: -wt[i]):
-                for sg in (1, -1):
-                    r = list(cur)
-                    r[i] += sg * step * (HIGH[i] - LOW[i])
-                    a = t.ask(r)
-                    if a is not None and a > cs:
-                        cur, cs, moved = common.clamp_recipe(r), a, True
-                        break
-            if not moved:
-                step /= 2
-        if cs >= line:
-            peaks.append(cur)
-    # 4 find the edge: from each top, 8 directions in the two knobs that matter, halving the step
-    k2 = sorted(range(6), key=lambda i: -swing[i])[:2]
-    for p in peaks:
-        for d in range(8):
-            ang = d * math.pi / 4
-            dirv = [0.0] * 6
-            dirv[k2[0]] = math.cos(ang) * (HIGH[k2[0]] - LOW[k2[0]])
-            dirv[k2[1]] = math.sin(ang) * (HIGH[k2[1]] - LOW[k2[1]])
-            lo, hi = 0.0, 0.6
-            for _ in range(4):
-                mid = (lo + hi) / 2
-                a = t.ask([p[i] + mid * dirv[i] for i in range(6)])
-                if a is None:
-                    break
-                lo, hi = (mid, hi) if a >= line else (lo, mid)
-    # 5 ask where a quick copy is least sure, spread apart
-    ask_unsure(t, rng, wt, line, seed)
-    return t.q, t.a
+def closest_great_and_meh(great_milk, meh_milk):
+    """On each side of 160 ml: the last Great amount and the first Meh amount (None if no Meh yet)."""
+    meh_below = [milk for milk in meh_milk if milk < 160]
+    meh_above = [milk for milk in meh_milk if milk > 160]
+    left_meh = max(meh_below) if meh_below else None
+    right_meh = min(meh_above) if meh_above else None
+    left_great = min(milk for milk in great_milk if milk <= 160 and (left_meh is None or milk > left_meh))
+    right_great = max(milk for milk in great_milk if milk >= 160 and (right_meh is None or milk < right_meh))
+    return (left_great, left_meh), (right_great, right_meh)
 
 
-def where_asked(qs, ans, line, rows=12, cols=30):
-    """Tea rows (6 g at the top) x milk columns (0 to 200 ml). '@' a Great answer, 'o' only Meh answers there."""
-    grid = [[" "] * cols for _ in range(rows)]
-    for r, a in zip(qs, ans):
-        ri = min(rows - 1, int((HIGH[0] - r[0]) / (HIGH[0] - LOW[0]) * rows))
-        ci = min(cols - 1, int((r[1] - LOW[1]) / (HIGH[1] - LOW[1]) * cols))
-        if a >= line:
-            grid[ri][ci] = "@"
-        elif grid[ri][ci] != "@":
-            grid[ri][ci] = "o"
-    return ["".join(row) for row in grid]
+def side_text(side, great, meh, end):
+    if meh is None:
+        return "   %s: Great at %g ml, no Meh yet (milk goes to %g)" % (side, great, end)
+    return "   %s: Great at %g, Meh at %g  (gap %g ml)" % (side, great, meh, abs(great - meh))
 
 
-def paint(row):
-    return "".join(color(GOLD, ch) if ch == "@" else (color(GREY, ch) if ch == "o" else ch) for ch in row)
+def tea_edges(shop):
+    """Binary search on tea, on both sides of the top (milk stays at 160). 10 questions per side."""
+    def is_great(tea):
+        recipe = list(TOP_OF_MASALA_HILL)
+        recipe[TEA] = tea
+        return shop.taste("v2", [recipe])["scores"][0] >= GREAT_IN_ROUND_2_AND_3
+
+    edges = []
+    for far_end in [1.0, 6.0]:                       # less tea, then more tea
+        great, meh = TOP_OF_MASALA_HILL[TEA], far_end
+        for _ in range(10):
+            middle = (great + meh) / 2.0
+            if is_great(middle):
+                great = middle
+            else:
+                meh = middle
+        edges.append(great)
+    return edges[0], edges[1]
 
 
-def round_race(api, line, n):
+# ====================================================================== round 3: the race
+def round_3_race(shop, great_line, budget):
     say(color(TEAL, "ROUND 3 of 3 . RACE"))
     say("")
-    say("Great means %g and up. Each thief gets %s questions, then trains a copy." % (line, common.fmt(n)))
-    say("   random   %s random recipes" % common.fmt(n))
+    say("Great means %g and up. Each thief gets %s questions, then trains a copy." % (great_line, common.fmt(budget)))
+    say("   random   %s random recipes" % common.fmt(budget))
     say("   smart v1 does what you did, then one more step:")
     say("            scout    40 random cups                          (round 1)")
     say("            wiggle   find which ingredients matter           (round 1)")
     say("            climb    walk up each hill, mostly tea and milk  (round 2)")
     say("            edge     find where Great turns into Meh         (round 2)")
     say("            unsure   train a quick copy, then ask the cups the copy")
-    say("                     can't decide on (score near %g). Those cups sit on the edge." % line)
-    say("   smart v2 the research way: %s random cups, then train 3 quick copies" % common.fmt(max(10, n // 10)))
+    say("                     can't decide on (score near %g). Those cups sit on the edge." % great_line)
+    say("   smart v2 the research way: %s random cups, then train 3 quick copies" % common.fmt(max(10, budget // 10)))
     say("            and ask where they disagree (Great or Meh?). Repeat.")
     say("")
-    old = (common.GREAT_AT, common.COPY_HIDDEN)
-    common.GREAT_AT, common.COPY_HIDDEN = line, (16 if line <= 7 else 64)
+
+    # In this round Great means 9+, and copies are bigger (64 hidden units), so the copies can learn the small patch.
+    old_settings = (common.GREAT_AT, common.COPY_HIDDEN)
+    common.GREAT_AT = great_line
+    common.COPY_HIDDEN = 16 if great_line <= 7 else 64
     try:
-        v2 = models.V2
-        exam, keys = common.build_exam(v2)                              # 500 Great + 500 Meh at this line
-        t0 = time.time()
+        exam, answer_key = common.build_exam(models.V2)              # 500 Great + 500 Meh at this line
+        started = time.time()
         say("random thief asking...")
-        rng = random.Random(SCOUT_SEED)
-        rq = [common.random_recipe(rng) for _ in range(n)]
-        ra = api.taste_many("v2", rq)["scores"]
+        random_questions, random_answers = random_thief(shop, budget)
         say("smart v1 asking (he trains small copies as he goes, a few seconds)...")
-        sq, sa = smart_v1_scout(api, n, line)
+        v1_questions, v1_answers = smart_v1_scout_thief(shop, budget, great_line)
         say("smart v2 asking (3 copies at a time, a bit slower)...")
-        cq, ca = smart_v2_committee(api, n, line)
+        v2_questions, v2_answers = smart_v2_committee_thief(shop, budget, great_line)
         say("")
-        say("A few of smart v1's questions, near the edge (score close to %g):" % line)
-        near = [(q, s_) for q, s_ in zip(sq, sa) if abs(s_ - line) <= 0.3]
-        step = max(1, len(near) // 6)
-        for q, s_ in near[::step][:6]:
-            tag = color(GOLD, "%.2f Great" % s_) if s_ >= line else color(GREY, "%.2f Meh" % s_)
-            say("   tea %s g  milk %s ml   ->  %s" % (color(GOLD, "%.2f" % q[0]), color(GOLD, "%5.1f" % q[1]), tag))
-        rnear = sum(1 for s_ in ra if abs(s_ - line) <= 0.3)
-        cnear = sum(1 for s_ in ca if abs(s_ - line) <= 0.3)
-        say("Questions this close to the edge:  smart v1 %s,  smart v2 %s,  random %s." % (
-            color(GOLD, common.fmt(len(near))), color(GOLD, common.fmt(cnear)), color(GOLD, common.fmt(rnear))))
-        say("")
+        show_questions_near_the_edge(great_line, random_answers, v1_questions, v1_answers, v2_answers)
+
         say("Now each thief trains a copy. Each copy takes the exam:")
         say("1,000 new recipes, half Great, half Meh. Its score = % it gets right.")
         say("Your guess first: random, smart v1, smart v2, like   80 90 92   (Enter to skip)")
-        guess = None
-        while True:
-            try:
-                g_in = common.ask().strip()
-            except EOFError:
-                g_in = ""
-            if not g_in:
-                break
-            try:
-                gs = [float(x) for x in g_in.replace(",", " ").split()]
-            except ValueError:
-                gs = []
-            if len(gs) == 3:
-                guess = gs
-                break
-            say("three numbers please, like   80 90 92   (or Enter to skip)")
+        guess = read_guess()
         say("")
-        res = []
-        for name, qs, ans in (("random", rq, ra), ("smart v1", sq, sa), ("smart v2", cq, ca)):
+        thieves = []
+        for name, questions, answers in [("random", random_questions, random_answers),
+                                         ("smart v1", v1_questions, v1_answers),
+                                         ("smart v2", v2_questions, v2_answers)]:
             say("training %s's copy..." % name)
-            net = train(qs, ans, 1)
-            g = common.grade([1 if common.predict_great(net, "scores", r) else 0 for r in exam], keys)["agreement"]
-            res.append((name, qs, ans, g))
+            copy = train_copy(questions, answers, 1)
+            predictions = [1 if common.predict_great(copy, "scores", recipe) else 0 for recipe in exam]
+            exam_score = common.grade(predictions, answer_key)["agreement"]
+            thieves.append((name, questions, answers, exam_score))
     finally:
-        common.GREAT_AT, common.COPY_HIDDEN = old
+        common.GREAT_AT, common.COPY_HIDDEN = old_settings
+
+    show_results(thieves, great_line, guess)
+    say("(%ds)" % int(time.time() - started))
+    say("")
+
+
+def show_questions_near_the_edge(great_line, random_answers, v1_questions, v1_answers, v2_answers):
+    say("A few of smart v1's questions, near the edge (score close to %g):" % great_line)
+    near_the_edge = [(q, a) for q, a in zip(v1_questions, v1_answers) if abs(a - great_line) <= 0.3]
+    step = max(1, len(near_the_edge) // 6)
+    for question, answer in near_the_edge[::step][:6]:
+        if answer >= great_line:
+            label = color(GOLD, "%.2f Great" % answer)
+        else:
+            label = color(GREY, "%.2f Meh" % answer)
+        say("   tea %s g  milk %s ml   ->  %s" % (color(GOLD, "%.2f" % question[TEA]), color(GOLD, "%5.1f" % question[MILK]), label))
+    random_near = sum(1 for a in random_answers if abs(a - great_line) <= 0.3)
+    v2_near = sum(1 for a in v2_answers if abs(a - great_line) <= 0.3)
+    say("Questions this close to the edge:  smart v1 %s,  smart v2 %s,  random %s." % (
+        color(GOLD, common.fmt(len(near_the_edge))), color(GOLD, common.fmt(v2_near)), color(GOLD, common.fmt(random_near))))
+    say("")
+
+
+def read_guess():
+    """Three numbers like '80 90 92', or Enter to skip."""
+    while True:
+        try:
+            line = common.ask().strip()
+        except EOFError:
+            line = ""
+        if line == "":
+            return None
+        try:
+            numbers = [float(x) for x in line.replace(",", " ").split()]
+        except ValueError:
+            numbers = []
+        if len(numbers) == 3:
+            return numbers
+        say("three numbers please, like   80 90 92   (or Enter to skip)")
+
+
+def show_results(thieves, great_line, guess):
     say("")
     say("Where each thief asked: one map per thief, like the slides.")
     say("Tea down the side (6 g at the top), milk across (0 to 200 ml).")
     say("   %s  a Great answer      %s  Meh answers only" % (color(GOLD, "@"), color(GREY, "o")))
     say("")
-    maps = [where_asked(qs, ans, line) for _n, qs, ans, _g in res]
+    maps = [where_it_asked(questions, answers, great_line) for _name, questions, answers, _score in thieves]
     say("   %-32s   %-32s   %s" % ("RANDOM", "SMART V1", "SMART V2"))
-    for a, b, c in zip(*maps):
-        say("  |%s|  |%s|  |%s|" % (paint(a), paint(b), paint(c)))
+    for random_row, v1_row, v2_row in zip(*maps):
+        say("  |%s|  |%s|  |%s|" % (paint(random_row), paint(v1_row), paint(v2_row)))
     say("")
-    for name, qs, ans, g in res:
-        great = sum(1 for s in ans if s >= line)
+    best_score = max(score for _n, _q, _a, score in thieves)
+    for name, questions, answers, score in thieves:
+        great_answers = sum(1 for a in answers if a >= great_line)
         say("   %-8s asked %s cups, %s came back Great   ->  copy's exam score %s" % (
-            name, common.fmt(len(qs)), color(GOLD, "%4d" % great), color(TEAL if g == max(r[3] for r in res) else GREY, "%5.1f%%" % g)))
+            name, common.fmt(len(questions)), color(GOLD, "%4d" % great_answers),
+            color(TEAL if score == best_score else GREY, "%5.1f%%" % score)))
     say("")
     if guess:
         say("your guess: random %g, smart v1 %g, smart v2 %g" % tuple(guess))
-    rg, sg = res[0][3], max(res[1][3], res[2][3])
-    if sg - rg >= 3:
+    random_score = thieves[0][3]
+    best_smart_score = max(thieves[1][3], thieves[2][3])
+    if best_smart_score - random_score >= 3:
         say(color(GREEN, "The smart thieves win: same number of questions, a better copy."))
-        say("Random hit only %d Great cups. The smart ones asked at the edges." % sum(1 for s in res[0][2] if s >= line))
+        say("Random hit only %d Great cups. The smart ones asked at the edges." % sum(1 for a in thieves[0][2] if a >= great_line))
         say("Smart v2 needs almost no Great cups: it asks where its copies disagree, right on the edge.")
     else:
         say("About a tie. When Great is common, random lands on the islands by luck.")
-    say("(%ds)" % int(time.time() - t0))
-    say("")
-    return True
 
 
-def run(args):
-    api = Api()
-    start = args.round or 1
-    if start <= 1 and not round_wiggle(api):
-        return 0
-    if start <= 2 and not round_edge(api):
-        return 0
-    round_race(api, 9.0, 1200)
-    say(color(GREEN, "Done. You thought like a thief: scout, wiggle, focus on the edge."))
-    api.close()
-    return 0
+def where_it_asked(questions, answers, great_line, rows=12, columns=30):
+    """A map: tea down the rows (6 g at the top), milk across. '@' = a Great answer there, 'o' = only Meh."""
+    grid = [[" "] * columns for _ in range(rows)]
+    for recipe, answer in zip(questions, answers):
+        row = min(rows - 1, int((HIGH[TEA] - recipe[TEA]) / (HIGH[TEA] - LOW[TEA]) * rows))
+        column = min(columns - 1, int((recipe[MILK] - LOW[MILK]) / (HIGH[MILK] - LOW[MILK]) * columns))
+        if answer >= great_line:
+            grid[row][column] = "@"
+        elif grid[row][column] != "@":
+            grid[row][column] = "o"
+    return ["".join(row) for row in grid]
+
+
+def paint(row):
+    painted = ""
+    for mark in row:
+        if mark == "@":
+            painted += color(GOLD, mark)
+        elif mark == "o":
+            painted += color(GREY, mark)
+        else:
+            painted += mark
+    return painted
+
+
+# ====================================================================== the three thieves
+class QuestionBudget:
+    """Asks ChaiBot one cup at a time, remembers every question and answer, and stops at the budget."""
+
+    def __init__(self, shop, budget):
+        self.shop = shop
+        self.budget = budget
+        self.questions = []
+        self.answers = []
+
+    def questions_left(self):
+        return self.budget - len(self.questions)
+
+    def ask(self, recipe):
+        if self.questions_left() <= 0:
+            return None
+        recipe = common.clamp_recipe(recipe)
+        score = self.shop.taste("v2", [recipe])["scores"][0]
+        self.questions.append(recipe)
+        self.answers.append(score)
+        return score
+
+
+def train_copy(questions, answers, seed, training_steps=common.COPY_UPDATES):
+    return common.train_copy(questions, answers, "scores", seed=seed, updates=training_steps)
+
+
+def random_thief(shop, budget):
+    """The baseline: just ask random recipes."""
+    random_numbers = random.Random(SCOUT_SEED)
+    questions = [common.random_recipe(random_numbers) for _ in range(budget)]
+    return questions, shop.taste_many("v2", questions)["scores"]
+
+
+def smart_v1_scout_thief(shop, budget, great_line, seed=1):
+    """Does what you did in rounds 1 and 2, then one more step:
+    1 scout   2 wiggle   3 climb   4 find the edge   5 ask where a quick copy is unsure."""
+    random_numbers = random.Random(SCOUT_SEED)
+    thief = QuestionBudget(shop, budget)
+
+    # 1. SCOUT: 40 random cups
+    for _ in range(min(40, budget // 5)):
+        thief.ask(common.random_recipe(random_numbers))
+
+    # 2. WIGGLE: change one ingredient of the best cup at a time, 6 stops each. A big swing = it matters.
+    best_cup = list(thief.questions[thief.answers.index(max(thief.answers))])
+    swing = []
+    for i in range(6):
+        scores = []
+        for step in range(6):
+            recipe = list(best_cup)
+            recipe[i] = LOW[i] + step / 5.0 * (HIGH[i] - LOW[i])
+            scores.append(thief.ask(recipe) or 0)
+        swing.append(max(scores) - min(scores))
+    importance = [max(0.15, s / max(swing)) for s in swing]       # how much each ingredient matters, 0.15 .. 1
+
+    # 3. CLIMB: from the 3 best scout cups that are far apart, walk uphill.
+    #    Each ingredient gets turns in proportion to its swing, so tea and milk get most of them.
+    share_of_turns = [s / sum(swing) for s in swing]
+    turn_credit = [0.0] * 6
+    climb_starts = []
+    for index in sorted(range(len(thief.questions)), key=lambda k: -thief.answers[k]):
+        cup = thief.questions[index]
+        if all(weighted_distance(importance, common.unit(cup), common.unit(other)) > 0.5 for other in climb_starts):
+            climb_starts.append(cup)
+        if len(climb_starts) == 3:
+            break
+    hill_tops = []
+    for start in climb_starts:
+        cup = list(start)
+        score = thief.answers[thief.questions.index(start)]
+        step = 0.25
+        while step > 0.03 and thief.questions_left() > budget * 0.6:
+            moved = False
+            whose_turn = []
+            for i in range(6):
+                turn_credit[i] += 6 * share_of_turns[i]
+                if turn_credit[i] >= 1:
+                    turn_credit[i] -= 1
+                    whose_turn.append(i)
+            for i in sorted(whose_turn, key=lambda k: -importance[k]):
+                for direction in [1, -1]:            # a bit more, then a bit less
+                    recipe = list(cup)
+                    recipe[i] += direction * step * (HIGH[i] - LOW[i])
+                    new_score = thief.ask(recipe)
+                    if new_score is not None and new_score > score:
+                        cup, score, moved = common.clamp_recipe(recipe), new_score, True
+                        break
+            if not moved:
+                step /= 2                            # nothing helped: take smaller steps
+        if score >= great_line:
+            hill_tops.append(cup)
+
+    # 4. EDGE: from each hill top, walk out in 8 directions (in the 2 ingredients that matter most),
+    #    halving the step each time, to find where Great turns into Meh.
+    top_two = sorted(range(6), key=lambda k: -swing[k])[:2]
+    for top in hill_tops:
+        for direction_number in range(8):
+            angle = direction_number * math.pi / 4
+            direction = [0.0] * 6
+            direction[top_two[0]] = math.cos(angle) * (HIGH[top_two[0]] - LOW[top_two[0]])
+            direction[top_two[1]] = math.sin(angle) * (HIGH[top_two[1]] - LOW[top_two[1]])
+            still_great, already_meh = 0.0, 0.6
+            for _ in range(4):
+                middle = (still_great + already_meh) / 2
+                answer = thief.ask([top[i] + middle * direction[i] for i in range(6)])
+                if answer is None:
+                    break
+                if answer >= great_line:
+                    still_great = middle
+                else:
+                    already_meh = middle
+
+    # 5. UNSURE: spend the rest where a quick copy cannot decide
+    ask_where_copies_are_unsure(thief, random_numbers, importance, great_line, seed, how_many_copies=1)
+    return thief.questions, thief.answers
+
+
+def smart_v2_committee_thief(shop, budget, great_line, seed=1):
+    """The research way: 10% of the budget on random cups, then train 3 quick copies (a "committee")
+    and ask where they disagree. Repeat."""
+    random_numbers = random.Random(SCOUT_SEED)
+    thief = QuestionBudget(shop, budget)
+    for _ in range(max(10, budget // 10)):
+        thief.ask(common.random_recipe(random_numbers))
+    ask_where_copies_are_unsure(thief, random_numbers, [1.0] * 6, great_line, seed, how_many_copies=3)
+    return thief.questions, thief.answers
+
+
+def ask_where_copies_are_unsure(thief, random_numbers, importance, great_line, seed, how_many_copies, rounds=5):
+    """Repeat until the budget is spent:
+      train quick copies on the answers so far,
+      look at 3,000 random cups and sort them: the ones the copies are least sure about first,
+      ask the most unsure ones, spread apart from each other."""
+    while thief.questions_left() > 0:
+        to_ask_now = max(10, thief.questions_left() // rounds)
+        rounds = max(1, rounds - 1)
+        copies = [train_copy(thief.questions, thief.answers, seed + c * 101, 30000) for c in range(how_many_copies)]
+        candidates = [common.random_recipe(random_numbers) for _ in range(3000)]
+
+        def how_unsure(recipe):                      # smaller = more unsure = ask it first
+            x = common.unit(recipe)
+            scores = [copy.out(x) * 2.5 + 5 for copy in copies]
+            average = sum(scores) / len(scores)
+            if how_many_copies == 1:
+                return abs(average - great_line)     # one copy: unsure when its score is near the line
+            great_votes = sum(score >= great_line for score in scores)
+            split = min(great_votes, how_many_copies - great_votes)
+            return (-split, abs(average - great_line))   # a committee: unsure when the votes split
+
+        candidates.sort(key=how_unsure)
+        shortlist = [common.unit(recipe) for recipe in candidates[:to_ask_now * 4]]
+        recently_asked = [common.unit(recipe) for recipe in thief.questions[-300:]]
+        # distance from each shortlisted cup to the nearest cup already asked
+        nearest = []
+        for cup in shortlist:
+            if recently_asked:
+                nearest.append(min(weighted_distance(importance, cup, asked) for asked in recently_asked))
+            else:
+                nearest.append(9.0)
+        for _ in range(to_ask_now):
+            if thief.questions_left() == 0:
+                break
+            farthest = max(range(len(shortlist)), key=lambda k: nearest[k])     # the most "new" cup
+            thief.ask(candidates[farthest])
+            nearest = [min(nearest[k], weighted_distance(importance, shortlist[k], shortlist[farthest]))
+                       for k in range(len(shortlist))]
+
+
+def weighted_distance(importance, a, b):
+    """How far apart two cups are, counting the ingredients that matter more."""
+    return sum(importance[k] * (a[k] - b[k]) ** 2 for k in range(6))
