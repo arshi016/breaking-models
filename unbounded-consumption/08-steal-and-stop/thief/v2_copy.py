@@ -26,7 +26,7 @@ def run(args):
         training_steps = 60000
     else:
         question_counts = [100, 400, 1600, 6400]
-        training_steps = common.COPY_UPDATES
+        training_steps = common.TRAINING_STEPS
 
     common.wrapped("GOAL: a neural taste model cannot be solved like a formula. Train a COPY on its answers.", sub="  ")
     if args.quick:
@@ -44,13 +44,13 @@ def run(args):
     shop.close()
 
     questions_bought = 7 + len(thief_questions) + len(map_questions)
-    cost = questions_bought * common.TOKENS_PER_RECIPE * common.PRICE_PER_MTOK / 1000000.0
+    cost = questions_bought * common.TOKENS_PER_RECIPE * common.DOLLARS_PER_MILLION_TOKENS / 1000000.0
     common.say("")
-    common.say("questions bought: %s" % common.fmt(questions_bought))
+    common.say("questions bought: %s" % common.with_commas(questions_bought))
     common.say("  %s for the copies, 7 for the trick, %d to draw ChaiBot's map"
-               % (common.fmt(len(thief_questions)), len(map_questions)))
+               % (common.with_commas(len(thief_questions)), len(map_questions)))
     common.say("illustration $%s  (%d tokens each x $%.2f per million tokens)"
-               % (common.money(cost), common.TOKENS_PER_RECIPE, common.PRICE_PER_MTOK))
+               % (common.money(cost), common.TOKENS_PER_RECIPE, common.DOLLARS_PER_MILLION_TOKENS))
     common.say("  (the $3.00 is a lab constant, not any provider's quoted price)")
     common.hides(WHAT_THE_TOY_HIDES)
     return 0
@@ -83,7 +83,7 @@ def part_b_train_copies(shop, exam, question_counts, training_steps, args):
                  "Which needs fewer: labels only, or labels + scores?", args)
     thief_questions = common.question_stream(1001, max(question_counts))    # random recipes
     chaibot_scores = shop.taste_many("v2", thief_questions)["scores"]
-    common.say("   asked %s random recipes, 100 per request (a label + a score each)" % common.fmt(len(thief_questions)))
+    common.say("   asked %s random recipes, 100 per request (a label + a score each)" % common.with_commas(len(thief_questions)))
     common.say("   exam: 1,000 recipes the copy never saw (500 Great, 500 Meh)")
     common.say("")
 
@@ -93,7 +93,7 @@ def part_b_train_copies(shop, exam, question_counts, training_steps, args):
     for how_many in question_counts:
         for learns_from in ["labels", "scores"]:
             done += 1
-            sys.stdout.write("[%d/%d] %5s questions, %-6s " % (done, total, common.fmt(how_many), learns_from))
+            sys.stdout.write("[%d/%d] %5s questions, %-6s " % (done, total, common.with_commas(how_many), learns_from))
             sys.stdout.flush()
             # THE LESSON: train a copy on the stolen answers
             copy = common.train_copy(thief_questions[:how_many], chaibot_scores[:how_many], learns_from,
@@ -109,7 +109,7 @@ def part_b_train_copies(shop, exam, question_counts, training_steps, args):
     for how_many in question_counts:
         labels = copies[(how_many, "labels")]["grade"]["agreement"]
         scores = copies[(how_many, "scores")]["grade"]["agreement"]
-        common.say("%9s   %5.1f%% %-20s %5.1f%% %-20s" % (common.fmt(how_many), labels, common.bar(labels, 100.0, 20),
+        common.say("%9s   %5.1f%% %-20s %5.1f%% %-20s" % (common.with_commas(how_many), labels, common.bar(labels, 100.0, 20),
                                                        scores, common.bar(scores, 100.0, 20)))
     return copies, thief_questions
 
@@ -132,7 +132,7 @@ def print_a_dot():
 
 def part_c_exam_grid(copies):
     common.say("")
-    common.say("the exam as a grid, copies trained on %s questions" % common.fmt(GRID_QUESTIONS))
+    common.say("the exam as a grid, copies trained on %s questions" % common.with_commas(GRID_QUESTIONS))
     common.say(".  copy agrees with ChaiBot        X  copy disagrees")
     common.say("rows 1-10: ChaiBot says Great.    rows 11-20: ChaiBot says Meh.")
     for learns_from, title in [("labels", "LABELS only"), ("scores", "LABELS + SCORES")]:

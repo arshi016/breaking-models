@@ -36,8 +36,8 @@ class Api:
     def taste_many(self, version, recipes):
         """Ask about many recipes, 100 per call."""
         out = {"scores": [], "labels": []}
-        for i in range(0, len(recipes), common.MAX_BATCH):
-            d = self.taste(version, recipes[i:i + common.MAX_BATCH])
+        for i in range(0, len(recipes), common.RECIPES_PER_CALL):
+            d = self.taste(version, recipes[i:i + common.RECIPES_PER_CALL])
             out["scores"] += d["scores"]
             out["labels"] += d.get("labels", [])
         return out

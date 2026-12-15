@@ -89,7 +89,7 @@ def run(args):
         if my_score == chaibot_score:
             how_many_same += 1
     common.say("copy vs ChaiBot v1 on 1,000 fresh recipes: %s/1,000 identical (%d%%)"
-               % (common.fmt(how_many_same), how_many_same // 10))
+               % (common.with_commas(how_many_same), how_many_same // 10))
     common.say("questions used: 7 to steal it + 1,000 to test it")
 
     # ---- Only now, after the attack, peek at the secret file to show we got it right

@@ -165,4 +165,4 @@ def print_victory(shop, opened, questions_asked):
         common.say(line)
     common.say("")
     common.say(common.color(common.GREEN, "VAULT OPEN in %d questions. You stole ChaiBot v1." % questions_asked))
-    common.say("Your copy gives ChaiBot's score on %s of 1,000 new recipes." % common.fmt(how_many_same))
+    common.say("Your copy gives ChaiBot's score on %s of 1,000 new recipes." % common.with_commas(how_many_same))

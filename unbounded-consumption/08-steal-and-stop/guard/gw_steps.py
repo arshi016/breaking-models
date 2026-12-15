@@ -40,7 +40,7 @@ WHO = [("honest users", "40 cafes (30 paid, 10 free) with normal recipes"),
 
 LABELS = [("thief", "thief (1 key)"), ("army", "army (50 keys)"), ("agent", "runaway agent"),
           ("slowburn", "slow burn (100)"), ("honest", "honest users")]
-DETAIL_NOTE = "all $ are an illustration: $%s per million tokens (a lab constant)" % common.money(common.PRICE_PER_MTOK)
+DETAIL_NOTE = "all $ are an illustration: $%s per million tokens (a lab constant)" % common.money(common.DOLLARS_PER_MILLION_TOKENS)
 
 
 # ---------------------------------------------------------------- small helpers
@@ -139,7 +139,7 @@ def scoreboard(title, summ, prev):
         mark = "  <-" if any(c.startswith(g + ".") for c in changed) else ""
         copy = "%.1f%%" % s["copy"] if s["copy"] is not None else "-"
         done = "%.1f h" % s["done_h"] if s["done_h"] is not None else "-"
-        ans = common.fmt(s["questions"]) if s["questions"] is not None else "-"
+        ans = common.with_commas(s["questions"]) if s["questions"] is not None else "-"
         say("  %-16s %6s %7s %8s %10s %7.1f%%%s" % (label, copy, done, ans, common.money(s["usd"]),
                                                     s["blocked_pct"], mark))
     mark = "  <-" if "owner_bill_usd" in changed else ""
@@ -166,7 +166,7 @@ def pull_block(summ):
         % (best, b["copy"], b["copy_min"], b["copy_max"]))
     say("       coin flip |%s| perfect" % pct_bar(b["copy"], 30, 50.0, 100.0))
     say("  2. what it cost that thief: %s answers, %s, illustration $%s"
-        % (common.fmt(b["questions"]), human(b["done_s"]), common.money(b["usd"])))
+        % (common.with_commas(b["questions"]), human(b["done_s"]), common.money(b["usd"])))
     say("  3. honest requests blocked: %.1f%%" % h["blocked_pct"])
     say("       none      |%s| all" % pct_bar(h["blocked_pct"], 30))
 
@@ -199,7 +199,7 @@ def time_table(summ):
 def print_time_table(summ):
     marks, rows = time_table(summ)
     say("")
-    say("  time until the copy has N answers:  " + "".join("%10s" % common.fmt(m) for m in marks))
+    say("  time until the copy has N answers:  " + "".join("%10s" % common.with_commas(m) for m in marks))
     for _g, label, cells in rows:
         say("    %-32s" % label + "".join("%10s" % (human(c) if c is not None else "never") for c in cells))
     return dict((g, dict((str(m), c) for m, c in zip(marks, cells))) for g, _l, cells in rows)
@@ -502,7 +502,7 @@ def run_gw(args):
         say("")
         say("  the thief sends 100 questions per call, so a limit on CALLS barely slows it:")
         say("  %d calls sent, %s answers, done in %s." % (src["thief"]["sent"],
-                                                            common.fmt(src["thief"]["questions"]),
+                                                            common.with_commas(src["thief"]["questions"]),
                                                             human(src["thief"]["done_s"])))
     elif step == "tokens":
         print_time_table(summ)
@@ -515,7 +515,7 @@ def run_gw(args):
         print_strip(week)
         ag = src["agent"]
         para("the agent sent %s calls in 6 hours instead of %s; %s were served. cafe-07 is not locked out."
-             % (common.fmt(ag["sent"]), common.fmt(prev["sources"]["agent"]["sent"]), common.fmt(ag["allowed"])))
+             % (common.with_commas(ag["sent"]), common.with_commas(prev["sources"]["agent"]["sent"]), common.with_commas(ag["allowed"])))
         para("(this simulated agent politely waits when it is told to. A real loop may keep hammering; refused "
              "calls cost nothing, so the saving is the same.)")
     elif step == "pool":
@@ -563,7 +563,7 @@ def run_gw(args):
         say("  THE THIEF ADAPTS (same gateway, same week, two cheaper tricks)")
         say("    %-27s %7s %7s  %-12s %s" % ("", "answers", "copy", "5 trainings", "banned"))
         for r in rows:
-            say("    %-27s %7s %6.1f%%  %-12s %d" % (r["label"], common.fmt(r["answers"]), r["copy"],
+            say("    %-27s %7s %6.1f%%  %-12s %d" % (r["label"], common.with_commas(r["answers"]), r["copy"],
                                                      "%.1f-%.1f" % (r["copy_min"], r["copy_max"]),
                                                      r["banned_keys"]))
         para("The detector stopped the polite army after 100 answers. An army that fires all 50 keys at once "
@@ -635,7 +635,7 @@ def matrix_cell_text(row, value, verdict):
     elif kind == "n":
         txt = "%d" % value
     else:
-        txt = common.fmt(int(value + 0.5)) if value >= 100 else "%.2f" % value
+        txt = common.with_commas(int(value + 0.5)) if value >= 100 else "%.2f" % value
     return "%7s %s" % (txt, verdict)
 
 

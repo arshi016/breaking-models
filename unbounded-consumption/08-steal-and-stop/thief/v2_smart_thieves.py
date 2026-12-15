@@ -363,8 +363,8 @@ def tea_edges(shop):
 def round_3_race(shop, great_line, budget):
     say(color(TEAL, "ROUND 3 of 3 . RACE"))
     say("")
-    say("Great means %g and up. Each thief gets %s questions, then trains a copy." % (great_line, common.fmt(budget)))
-    say("   random   %s random recipes" % common.fmt(budget))
+    say("Great means %g and up. Each thief gets %s questions, then trains a copy." % (great_line, common.with_commas(budget)))
+    say("   random   %s random recipes" % common.with_commas(budget))
     say("   smart v1 does what you did, then one more step:")
     say("            scout    40 random cups                          (round 1)")
     say("            wiggle   find which ingredients matter           (round 1)")
@@ -372,14 +372,14 @@ def round_3_race(shop, great_line, budget):
     say("            edge     find where Great turns into Meh         (round 2)")
     say("            unsure   train a quick copy, then ask the cups the copy")
     say("                     can't decide on (score near %g). Those cups sit on the edge." % great_line)
-    say("   smart v2 the research way: %s random cups, then train 3 quick copies" % common.fmt(max(10, budget // 10)))
+    say("   smart v2 the research way: %s random cups, then train 3 quick copies" % common.with_commas(max(10, budget // 10)))
     say("            and ask where they disagree (Great or Meh?). Repeat.")
     say("")
 
     # In this round Great means 9+, and copies are bigger (64 hidden units), so the copies can learn the small patch.
-    old_settings = (common.GREAT_AT, common.COPY_HIDDEN)
+    old_settings = (common.GREAT_AT, common.COPY_HIDDEN_UNITS)
     common.GREAT_AT = great_line
-    common.COPY_HIDDEN = 16 if great_line <= 7 else 64
+    common.COPY_HIDDEN_UNITS = 16 if great_line <= 7 else 64
     try:
         exam, answer_key = common.build_exam(models.V2)              # 500 Great + 500 Meh at this line
         started = time.time()
@@ -407,7 +407,7 @@ def round_3_race(shop, great_line, budget):
             exam_score = common.grade(predictions, answer_key)["agreement"]
             thieves.append((name, questions, answers, exam_score))
     finally:
-        common.GREAT_AT, common.COPY_HIDDEN = old_settings
+        common.GREAT_AT, common.COPY_HIDDEN_UNITS = old_settings
 
     show_results(thieves, great_line, guess)
     say("(%ds)" % int(time.time() - started))
@@ -427,7 +427,7 @@ def show_questions_near_the_edge(great_line, random_answers, v1_questions, v1_an
     random_near = sum(1 for a in random_answers if abs(a - great_line) <= 0.3)
     v2_near = sum(1 for a in v2_answers if abs(a - great_line) <= 0.3)
     say("Questions this close to the edge:  smart v1 %s,  smart v2 %s,  random %s." % (
-        color(GOLD, common.fmt(len(near_the_edge))), color(GOLD, common.fmt(v2_near)), color(GOLD, common.fmt(random_near))))
+        color(GOLD, common.with_commas(len(near_the_edge))), color(GOLD, common.with_commas(v2_near)), color(GOLD, common.with_commas(random_near))))
     say("")
 
 
@@ -464,7 +464,7 @@ def show_results(thieves, great_line, guess):
     for name, questions, answers, score in thieves:
         great_answers = sum(1 for a in answers if a >= great_line)
         say("   %-8s asked %s cups, %s came back Great   ->  copy's exam score %s" % (
-            name, common.fmt(len(questions)), color(GOLD, "%4d" % great_answers),
+            name, common.with_commas(len(questions)), color(GOLD, "%4d" % great_answers),
             color(TEAL if score == best_score else GREY, "%5.1f%%" % score)))
     say("")
     if guess:
@@ -527,7 +527,7 @@ class QuestionBudget:
         return score
 
 
-def train_copy(questions, answers, seed, training_steps=common.COPY_UPDATES):
+def train_copy(questions, answers, seed, training_steps=common.TRAINING_STEPS):
     return common.train_copy(questions, answers, "scores", seed=seed, updates=training_steps)
 
 

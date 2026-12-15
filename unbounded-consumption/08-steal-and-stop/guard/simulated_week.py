@@ -249,7 +249,7 @@ def run_week(config, parallel=False, blend=0.0):
         events += 1
         if events > MAX_EVENTS:
             raise RuntimeError("simulation stopped: more than %s events (a client retries without waiting)"
-                                % common.fmt(MAX_EVENTS))
+                                % common.with_commas(MAX_EVENTS))
         verdict = check(req, t)
         st = cl.stats
         st.sent += 1
@@ -296,7 +296,7 @@ def copy_of(week, who):
     st = week.stats[who]
     n = st.answers
     if n < 10:
-        return {"median": 50.0, "min": 50.0, "max": 50.0, "all": [50.0] * common.COPY_DRAWS}
+        return {"median": 50.0, "min": 50.0, "max": 50.0, "all": [50.0] * common.COPY_TRAININGS}
     return common.copy_range(1 if who == "thief" else 2, n, st.mode, week.blend)
 
 
