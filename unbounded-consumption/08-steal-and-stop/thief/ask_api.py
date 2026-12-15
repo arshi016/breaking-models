@@ -1,4 +1,4 @@
-"""api.py: how the thief talks to the shop. Plain HTTP + JSON, nothing else.
+"""ask_api.py: how the thief talks to the shop. Plain HTTP + JSON, nothing else.
 
     api = Api()                    # starts the shop on this laptop
     api.price(3)                   # {"price_rs": 100}
@@ -7,13 +7,13 @@
 import json
 import urllib.request
 
-import chai
-from shop import server
+import common
+from shop import api_server
 
 
 class Api:
     def __init__(self):
-        self.shop, self.url = server.start()
+        self.shop, self.url = api_server.start()
         self.http = urllib.request.build_opener(urllib.request.ProxyHandler({}))    # never use a proxy
 
     def call(self, path, body=None):
@@ -36,8 +36,8 @@ class Api:
     def taste_many(self, version, recipes):
         """Ask about many recipes, 100 per call."""
         out = {"scores": [], "labels": []}
-        for i in range(0, len(recipes), chai.MAX_BATCH):
-            d = self.taste(version, recipes[i:i + chai.MAX_BATCH])
+        for i in range(0, len(recipes), common.MAX_BATCH):
+            d = self.taste(version, recipes[i:i + common.MAX_BATCH])
             out["scores"] += d["scores"]
             out["labels"] += d.get("labels", [])
         return out

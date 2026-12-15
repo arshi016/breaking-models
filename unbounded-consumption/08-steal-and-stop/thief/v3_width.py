@@ -1,12 +1,12 @@
-"""width.py: `python3 lab.py width`. Read a number the owner never published: the hidden width
+"""v3_width.py: `python3 lab.py width`. Read a number the owner never published: the hidden width
 of a tiny language model, just by counting how many of its score lists are truly different.
 """
 import math
 import random
 
-import chai
+import common
 from shop import models
-from thief.api import Api
+from thief.ask_api import Api
 
 HIDES = ("real LLMs have ~100,000 words and widths in the thousands, real APIs show only a few "
          "top scores; Carlini et al. needed extra tricks for that.")
@@ -40,10 +40,10 @@ def count_new(lists):
 
 
 def run(args):
-    chai.wrapped("GOAL: read a number the owner never published (the model's hidden width) from its score lists",
+    common.wrapped("GOAL: read a number the owner never published (the model's hidden width) from its score lists",
                  sub="  ")
-    chai.say("")
-    chai.guess("The API knows 64 words. How many truly different score lists can it ever give?", args)
+    common.say("")
+    common.guess("The API knows 64 words. How many truly different score lists can it ever give?", args)
     api = Api()
     words = api.vocab()["words"]
 
@@ -61,26 +61,26 @@ def run(args):
     api.close()
 
     top = max(range(len(words)), key=lambda i: lists[0][i])
-    chai.wrapped("each question: a 3-6 word prompt. each answer: 64 scores, one per possible next word", sub="  ")
-    chai.wrapped("e.g. \"%s\" -> 64 scores, best next word \"%s\" (%.4f)"
+    common.wrapped("each question: a 3-6 word prompt. each answer: 64 scores, one per possible next word", sub="  ")
+    common.wrapped("e.g. \"%s\" -> 64 scores, best next word \"%s\" (%.4f)"
                  % (" ".join(words[i] for i in prompts[0]), words[top], lists[0][top]), sub="  ")
-    chai.say("")
-    chai.wrapped("%d score lists. How many are truly different? Count those that bring something new:" % QUESTIONS,
+    common.say("")
+    common.wrapped("%d score lists. How many are truly different? Count those that bring something new:" % QUESTIONS,
                  sub="  ")
-    chai.say("")
+    common.say("")
     steps = count_new(lists)
     for i, (share, count) in enumerate(steps):
-        chai.say("list %2d: new share %.4f   independent so far: %2d %s" % (i + 1, share, count, "#" * count))
+        common.say("list %2d: new share %.4f   independent so far: %2d %s" % (i + 1, share, count, "#" * count))
     found = steps[-1][1]
     real = [s for s, _c in steps if s > NEW]
     flat = [s for s, _c in steps if s <= NEW]
     gap = min(real) / max(flat)
-    chai.say("")
-    chai.wrapped("the staircase climbs, then goes flat: later lists are made of the earlier ones.", sub="  ")
-    chai.say("hidden width = %d" % found)
+    common.say("")
+    common.wrapped("the staircase climbs, then goes flat: later lists are made of the earlier ones.", sub="  ")
+    common.say("hidden width = %d" % found)
     secret = len(models.V3["bias"])                     # peek only now, to show we got it right
-    chai.say("the secret file says %d: %s" % (secret, "match" if secret == found else "different"))
-    chai.say("smallest real step %.4f, biggest flat-part leftover %.4f: gap x%d" % (min(real), max(flat), gap))
-    chai.say("questions used: %d  (64 tokens each)" % QUESTIONS)
-    chai.hides(HIDES)
+    common.say("the secret file says %d: %s" % (secret, "match" if secret == found else "different"))
+    common.say("smallest real step %.4f, biggest flat-part leftover %.4f: gap x%d" % (min(real), max(flat), gap))
+    common.say("questions used: %d  (64 tokens each)" % QUESTIONS)
+    common.hides(HIDES)
     return 0

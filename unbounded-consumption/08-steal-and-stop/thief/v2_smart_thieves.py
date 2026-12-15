@@ -1,30 +1,34 @@
-"""smart_thief.py: `python3 lab.py thief`. Think like a smart thief against ChaiBot v2, in 3 rounds.
+"""v2_smart_thieves.py: `python3 lab.py thief`. Steal ChaiBot v2 with SMARTER questions, in 3 rounds.
 
-  Round 1  WIGGLE  change one ingredient at a time. Which two move the score most?
-  Round 2  EDGE    Great now means 9 and up. Find where Great ends, in as few questions as you can.
-  Round 3  RACE    random vs smart v1 vs smart v2, 1,200 questions each, then each trains a copy.
+  Round 1  WIGGLE  you change one ingredient at a time. Which two move the score most?   (tea, milk)
+  Round 2  EDGE    Great now means 9+. You binary-search where Great turns into Meh.
+  Round 3  RACE    three thieves, 1,200 questions each, then each trains a copy:
+                     random            random recipes                     (the baseline)
+                     smart v1 (scout)  scout, wiggle, climb, edge, unsure  -> smart_v1_scout()
+                     smart v2 (committee)  10% random, then ask where 3 quick copies disagree
+                                                                        -> smart_v2_committee()
 
-`python3 lab.py thief --round 3` jumps straight to round 3.
+`python3 lab.py thief --round 3` jumps straight to the race.
 """
 import math
 import random
 import time
 
-import chai
-from chai import color, GREY, GREEN, TEAL, GOLD
+import common
+from common import color, GREY, GREEN, TEAL, GOLD
 from shop import models
-from thief.api import Api
+from thief.ask_api import Api
 
 ING = ["tea", "milk", "sugar", "ginger", "cardamom", "boil"]
 UNIT = ["g", "ml", "tsp", "g", "pods", "min"]
 LETTER = {"t": "tea", "m": "milk", "s": "sugar", "g": "ginger", "c": "cardamom", "b": "boil"}
-LOW, HIGH = chai.LOW, chai.HIGH
+LOW, HIGH = common.LOW, common.HIGH
 
 SCOUT_SEED = 301
 PEAK = [2.4, 160.0, 2.0, 4.6, 1.9, 4.8]     # top of the masala hill (the climb on slide 83 ends here)
 
 
-say = chai.say
+say = common.say
 
 
 def fmt(i, x):
@@ -44,7 +48,7 @@ def parse_set(line):
     if k not in ING:
         return "letters: t m s g c b"
     try:
-        x = chai.number(v)
+        x = common.number(v)
     except ValueError:
         return "'%s' is not a number" % v
     i = ING.index(k)
@@ -64,7 +68,7 @@ def round_wiggle(api):
     say(color(TEAL, "ROUND 1 of 3 . WIGGLE"))
     say("")
     rng = random.Random(SCOUT_SEED)
-    scout = [chai.random_recipe(rng) for _ in range(40)]
+    scout = [common.random_recipe(rng) for _ in range(40)]
     scores = api.taste_many("v2", scout)["scores"]
     b = max(range(40), key=lambda i: scores[i])
     best = list(scout[b])
@@ -101,7 +105,7 @@ def round_wiggle(api):
         say("  questions asked: %d" % asked)
         say("")
         try:
-            line = chai.ask()
+            line = common.ask()
         except EOFError:
             return False
         if not line:
@@ -206,7 +210,7 @@ def round_edge(api):
     say("")
     say("A harder ChaiBot: " + color(GOLD, "Great now means 9 and up."))
     rng = random.Random(SCOUT_SEED)
-    scout = [chai.random_recipe(rng) for _ in range(40)]
+    scout = [common.random_recipe(rng) for _ in range(40)]
     sc = api.taste_many("v2", scout)["scores"]
     cup = list(scout[max(range(40), key=lambda i: sc[i])])
     say("First the thief CLIMBS: from your best scout cup, change one ingredient,")
@@ -258,7 +262,7 @@ def round_edge(api):
             say("")
             return True
         try:
-            line = chai.ask()
+            line = common.ask()
         except EOFError:
             return False
         if not line:
@@ -308,15 +312,15 @@ class Asker(object):
     def ask(self, r):
         if len(self.q) >= self.n:
             return None
-        r = chai.clamp_recipe(r)
+        r = common.clamp_recipe(r)
         s = self.api.taste("v2", [r])["scores"][0]
         self.q.append(r)
         self.a.append(s)
         return s
 
 
-def train(qs, ans, seed, updates=chai.COPY_UPDATES):
-    return chai.train_copy(qs, ans, "scores", seed=seed, updates=updates)
+def train(qs, ans, seed, updates=common.COPY_UPDATES):
+    return common.train_copy(qs, ans, "scores", seed=seed, updates=updates)
 
 
 def ask_unsure(t, rng, wt, line, seed, committee=1, rounds=5):
@@ -327,10 +331,10 @@ def ask_unsure(t, rng, wt, line, seed, committee=1, rounds=5):
         per = max(10, t.left() // rounds)
         rounds = max(1, rounds - 1)
         nets = [train(t.q, t.a, seed + c * 101, 30000) for c in range(committee)]
-        pool = [chai.random_recipe(rng) for _ in range(3000)]
+        pool = [common.random_recipe(rng) for _ in range(3000)]
 
         def unsure(r):
-            u = chai.unit(r)
+            u = common.unit(r)
             sc = [net.out(u) * 2.5 + 5 for net in nets]
             m = sum(sc) / len(sc)
             if committee == 1:
@@ -338,8 +342,8 @@ def ask_unsure(t, rng, wt, line, seed, committee=1, rounds=5):
             votes = sum(x >= line for x in sc)
             return (-min(votes, committee - votes), abs(m - line))       # most split first
         pool.sort(key=unsure)
-        cand = [chai.unit(r) for r in pool[:per * 4]]
-        asked = [chai.unit(r) for r in t.q[-300:]]
+        cand = [common.unit(r) for r in pool[:per * 4]]
+        asked = [common.unit(r) for r in t.q[-300:]]
 
         def dist(x, y):
             return sum(wt[k] * (x[k] - y[k]) ** 2 for k in range(6))
@@ -352,24 +356,24 @@ def ask_unsure(t, rng, wt, line, seed, committee=1, rounds=5):
             mind = [min(mind[i], dist(cand[i], cand[j])) for i in range(len(cand))]
 
 
-def smart_thief_v2(api, n, line, seed=1, rng=None):
+def smart_v2_committee(api, n, line, seed=1, rng=None):
     """Smart v2, research style. 10% of the budget as random cups, then ask where a committee of
     3 quick copies disagrees (query by committee, plus uncertainty sampling)."""
     rng = rng or random.Random(SCOUT_SEED)
     t = Asker(api, n)
     for _ in range(max(10, n // 10)):
-        t.ask(chai.random_recipe(rng))
+        t.ask(common.random_recipe(rng))
     ask_unsure(t, rng, [1.0] * 6, line, seed, committee=3)
     return t.q, t.a
 
 
-def smart_thief(api, n, line, seed=1, rng=None):
+def smart_v1_scout(api, n, line, seed=1, rng=None):
     """Smart v1. Scout, wiggle, climb, find the edge, then ask where the copy is unsure (the slides, step by step)."""
     rng = rng or random.Random(SCOUT_SEED)
     t = Asker(api, n)
     # 1 scout
     for _ in range(min(40, n // 5)):
-        t.ask(chai.random_recipe(rng))
+        t.ask(common.random_recipe(rng))
     # 2 wiggle the best cup, one ingredient at a time, 6 stops each
     best = list(t.q[max(range(len(t.q)), key=lambda i: t.a[i])])
     swing = []
@@ -387,7 +391,7 @@ def smart_thief(api, n, line, seed=1, rng=None):
     credit = [0.0] * 6
     starts = []
     for i in sorted(range(len(t.q)), key=lambda i: -t.a[i]):
-        if all(sum(wt[k] * (chai.unit(t.q[i])[k] - chai.unit(s)[k]) ** 2 for k in range(6)) > 0.5 for s in starts):
+        if all(sum(wt[k] * (common.unit(t.q[i])[k] - common.unit(s)[k]) ** 2 for k in range(6)) > 0.5 for s in starts):
             starts.append(t.q[i])
         if len(starts) == 3:
             break
@@ -408,7 +412,7 @@ def smart_thief(api, n, line, seed=1, rng=None):
                     r[i] += sg * step * (HIGH[i] - LOW[i])
                     a = t.ask(r)
                     if a is not None and a > cs:
-                        cur, cs, moved = chai.clamp_recipe(r), a, True
+                        cur, cs, moved = common.clamp_recipe(r), a, True
                         break
             if not moved:
                 step /= 2
@@ -434,7 +438,7 @@ def smart_thief(api, n, line, seed=1, rng=None):
     return t.q, t.a
 
 
-def map(qs, ans, line, rows=12, cols=30):
+def where_asked(qs, ans, line, rows=12, cols=30):
     """Tea rows (6 g at the top) x milk columns (0 to 200 ml). '@' a Great answer, 'o' only Meh answers there."""
     grid = [[" "] * cols for _ in range(rows)]
     for r, a in zip(qs, ans):
@@ -454,8 +458,8 @@ def paint(row):
 def round_race(api, line, n):
     say(color(TEAL, "ROUND 3 of 3 . RACE"))
     say("")
-    say("Great means %g and up. Each thief gets %s questions, then trains a copy." % (line, chai.fmt(n)))
-    say("   random   %s random recipes" % chai.fmt(n))
+    say("Great means %g and up. Each thief gets %s questions, then trains a copy." % (line, common.fmt(n)))
+    say("   random   %s random recipes" % common.fmt(n))
     say("   smart v1 does what you did, then one more step:")
     say("            scout    40 random cups                          (round 1)")
     say("            wiggle   find which ingredients matter           (round 1)")
@@ -463,23 +467,23 @@ def round_race(api, line, n):
     say("            edge     find where Great turns into Meh         (round 2)")
     say("            unsure   train a quick copy, then ask the cups the copy")
     say("                     can't decide on (score near %g). Those cups sit on the edge." % line)
-    say("   smart v2 the research way: %s random cups, then train 3 quick copies" % chai.fmt(max(10, n // 10)))
+    say("   smart v2 the research way: %s random cups, then train 3 quick copies" % common.fmt(max(10, n // 10)))
     say("            and ask where they disagree (Great or Meh?). Repeat.")
     say("")
-    old = (chai.GREAT_AT, chai.COPY_HIDDEN)
-    chai.GREAT_AT, chai.COPY_HIDDEN = line, (16 if line <= 7 else 64)
+    old = (common.GREAT_AT, common.COPY_HIDDEN)
+    common.GREAT_AT, common.COPY_HIDDEN = line, (16 if line <= 7 else 64)
     try:
         v2 = models.V2
-        exam, keys = chai.build_exam(v2)                              # 500 Great + 500 Meh at this line
+        exam, keys = common.build_exam(v2)                              # 500 Great + 500 Meh at this line
         t0 = time.time()
         say("random thief asking...")
         rng = random.Random(SCOUT_SEED)
-        rq = [chai.random_recipe(rng) for _ in range(n)]
+        rq = [common.random_recipe(rng) for _ in range(n)]
         ra = api.taste_many("v2", rq)["scores"]
         say("smart v1 asking (he trains small copies as he goes, a few seconds)...")
-        sq, sa = smart_thief(api, n, line)
+        sq, sa = smart_v1_scout(api, n, line)
         say("smart v2 asking (3 copies at a time, a bit slower)...")
-        cq, ca = smart_thief_v2(api, n, line)
+        cq, ca = smart_v2_committee(api, n, line)
         say("")
         say("A few of smart v1's questions, near the edge (score close to %g):" % line)
         near = [(q, s_) for q, s_ in zip(sq, sa) if abs(s_ - line) <= 0.3]
@@ -490,7 +494,7 @@ def round_race(api, line, n):
         rnear = sum(1 for s_ in ra if abs(s_ - line) <= 0.3)
         cnear = sum(1 for s_ in ca if abs(s_ - line) <= 0.3)
         say("Questions this close to the edge:  smart v1 %s,  smart v2 %s,  random %s." % (
-            color(GOLD, chai.fmt(len(near))), color(GOLD, chai.fmt(cnear)), color(GOLD, chai.fmt(rnear))))
+            color(GOLD, common.fmt(len(near))), color(GOLD, common.fmt(cnear)), color(GOLD, common.fmt(rnear))))
         say("")
         say("Now each thief trains a copy. Each copy takes the exam:")
         say("1,000 new recipes, half Great, half Meh. Its score = % it gets right.")
@@ -498,7 +502,7 @@ def round_race(api, line, n):
         guess = None
         while True:
             try:
-                g_in = chai.ask().strip()
+                g_in = common.ask().strip()
             except EOFError:
                 g_in = ""
             if not g_in:
@@ -516,16 +520,16 @@ def round_race(api, line, n):
         for name, qs, ans in (("random", rq, ra), ("smart v1", sq, sa), ("smart v2", cq, ca)):
             say("training %s's copy..." % name)
             net = train(qs, ans, 1)
-            g = chai.grade([1 if chai.predict_great(net, "scores", r) else 0 for r in exam], keys)["agreement"]
+            g = common.grade([1 if common.predict_great(net, "scores", r) else 0 for r in exam], keys)["agreement"]
             res.append((name, qs, ans, g))
     finally:
-        chai.GREAT_AT, chai.COPY_HIDDEN = old
+        common.GREAT_AT, common.COPY_HIDDEN = old
     say("")
     say("Where each thief asked: one map per thief, like the slides.")
     say("Tea down the side (6 g at the top), milk across (0 to 200 ml).")
     say("   %s  a Great answer      %s  Meh answers only" % (color(GOLD, "@"), color(GREY, "o")))
     say("")
-    maps = [map(qs, ans, line) for _n, qs, ans, _g in res]
+    maps = [where_asked(qs, ans, line) for _n, qs, ans, _g in res]
     say("   %-32s   %-32s   %s" % ("RANDOM", "SMART V1", "SMART V2"))
     for a, b, c in zip(*maps):
         say("  |%s|  |%s|  |%s|" % (paint(a), paint(b), paint(c)))
@@ -533,7 +537,7 @@ def round_race(api, line, n):
     for name, qs, ans, g in res:
         great = sum(1 for s in ans if s >= line)
         say("   %-8s asked %s cups, %s came back Great   ->  copy's exam score %s" % (
-            name, chai.fmt(len(qs)), color(GOLD, "%4d" % great), color(TEAL if g == max(r[3] for r in res) else GREY, "%5.1f%%" % g)))
+            name, common.fmt(len(qs)), color(GOLD, "%4d" % great), color(TEAL if g == max(r[3] for r in res) else GREY, "%5.1f%%" % g)))
     say("")
     if guess:
         say("your guess: random %g, smart v1 %g, smart v2 %g" % tuple(guess))

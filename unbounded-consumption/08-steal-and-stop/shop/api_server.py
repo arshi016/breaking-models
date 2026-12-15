@@ -1,4 +1,4 @@
-"""server.py: the shop. ChaiBot's API, running on this laptop (127.0.0.1) in a background thread.
+"""api_server.py: the shop. ChaiBot's API, running on this laptop (127.0.0.1) in a background thread.
 
   POST /v0/price  {"cups": 3}             -> {"price_rs": 100}
   POST /v1/taste  {"recipes": [...]}      -> {"scores": [...]}
@@ -15,7 +15,7 @@ import socketserver
 import threading
 from http.server import BaseHTTPRequestHandler
 
-import chai
+import common
 from shop import models
 
 
@@ -24,15 +24,15 @@ def answer(path, body):
     if path == "/v0/price":
         return {"price_rs": models.price_v0(body["cups"])}
     if path == "/v1/taste":
-        return {"scores": [models.taste_v1(chai.clamp_recipe(r)) for r in body["recipes"]]}
+        return {"scores": [models.taste_v1(common.clamp_recipe(r)) for r in body["recipes"]]}
     if path == "/v2/taste":
-        scores = [models.taste_v2(chai.clamp_recipe(r)) for r in body["recipes"]]
+        scores = [models.taste_v2(common.clamp_recipe(r)) for r in body["recipes"]]
         return {"scores": scores, "labels": [models.label_v2(s) for s in scores]}
     if path == "/v2/exam":
         return {"recipes": models.exam()[0]}
     if path == "/v2/grade":
         predictions = [int(ch) for ch in body["predictions"]]
-        return chai.grade(predictions, models.exam()[1])
+        return common.grade(predictions, models.exam()[1])
     if path == "/v3/vocab":
         return {"words": models.VOCAB}
     if path == "/v3/next":

@@ -1,4 +1,4 @@
-"""chai.py: things every lab uses. Recipes, the tiny neural net, the exam, printing.
+"""common.py: things every lab uses. Recipes, the tiny neural net, the exam, printing.
 
 Same numbers on every laptop: random numbers only from random.Random(seed),
 maths only with + - * / (no exp, no log, no built-in sum on floats).
@@ -271,9 +271,9 @@ _CACHE = []
 
 def copy_quality(stream_seed, n, mode, init_seed, train_seed, blend=0.0):
     """Exam score of ONE copy trained on the first n questions of Random(stream_seed).
-    The answers ship in guard/copy_cache.json; anything missing is trained here."""
+    The answers ship in guard/trained_copies.json; anything missing is trained here."""
     if not _CACHE:
-        with open(os.path.join(ROOT, "guard", "copy_cache.json")) as f:
+        with open(os.path.join(ROOT, "guard", "trained_copies.json")) as f:
             _CACHE.append(json.load(f))
     key = "v1|%d|%d|%s" % (stream_seed, n, mode)
     if (init_seed, train_seed) != (51, 1):

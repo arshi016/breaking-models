@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """lab.py: the one command of the lab.   python3 lab.py <command>      (Windows: py lab.py <command>)
 
-    shop/    ChaiBot: the secret models and the API that answers questions
-    thief/   the attacks: price, v1, solve, copy, thief, width
+    shop/    ChaiBot: the secret models, and the API that answers questions
+    thief/   the attacks, named by the model they steal: v0, v1, v2, v3
     guard/   the gateway that stops the thief: gw <step>, matrix
 """
 import argparse
@@ -11,28 +11,28 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import chai                                                         # noqa: E402
+import common                                                         # noqa: E402
 
 GW_STEPS = ["none", "window", "bucket", "tokens", "cap", "breaker", "pool", "leakless", "detect"]
 
 # command -> (file, function, what it does)
 COMMANDS = {
-    "price":  ("thief.price",        "run",        "steal the 2-number price formula with 2 questions"),
-    "v1":     ("thief.v1",           "run",        "steal ChaiBot v1 by hand (ask, do the maths, type the numbers)"),
-    "solve":  ("thief.solve",        "run",        "answer key for v1: steals all 7 numbers with 7 questions"),
-    "copy":   ("thief.copy",         "run",        "train a copy of the neural taste model from its answers"),
-    "thief":  ("thief.smart_thief",  "run",        "be the smart thief: wiggle, find the edge, race random"),
-    "width":  ("thief.width",        "run",        "read a hidden number off a tiny language model"),
-    "gw":     ("guard.steps",        "run_gw",     "build the gateway, one step at a time: gw " + "|".join(GW_STEPS)),
-    "matrix": ("guard.steps",        "run_matrix", "finale: every attack against every control"),
+    "price":  ("thief.v0_price",     "run",        "steal the 2-number price formula with 2 questions"),
+    "v1":     ("thief.v1_by_hand",   "run",        "steal ChaiBot v1 by hand (ask, do the maths, type the numbers)"),
+    "solve":  ("thief.v1_solve",     "run",        "answer key for v1: steals all 7 numbers with 7 questions"),
+    "copy":   ("thief.v2_copy",      "run",        "train a copy of the neural taste model from its answers"),
+    "thief":  ("thief.v2_smart_thieves", "run",        "be the smart thief: wiggle, find the edge, race random"),
+    "width":  ("thief.v3_width",     "run",        "read a hidden number off a tiny language model"),
+    "gw":     ("guard.gw_steps",     "run_gw",     "build the gateway, one step at a time: gw " + "|".join(GW_STEPS)),
+    "matrix": ("guard.gw_steps",     "run_matrix", "finale: every attack against every control"),
 }
 
 
 def usage():
-    print("usage:  %s lab.py <command>\n" % chai.PY)
+    print("usage:  %s lab.py <command>\n" % common.PY)
     for name, (_file, _fn, text) in COMMANDS.items():
         print("  %-7s %s" % (name, text))
-    print("\nstart here:  %s lab.py price" % chai.PY)
+    print("\nstart here:  %s lab.py price" % common.PY)
 
 
 def main(argv):

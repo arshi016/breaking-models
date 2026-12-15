@@ -1,4 +1,4 @@
-"""traffic.py: one simulated week of traffic, replayed through a gateway on a virtual clock (about 1 second).
+"""simulated_week.py: one simulated week of traffic, replayed through a gateway on a virtual clock (about 1 second).
 
 The same five kinds of caller in every `lab.py gw` step:
     honest    cafe-01..30 (paid) and cafe-31..40 (free): 7 days x 8 sessions of 1-12 requests
@@ -10,7 +10,7 @@ The same five kinds of caller in every `lab.py gw` step:
 import heapq
 import random
 
-import chai
+import common
 from guard import gateway
 
 WEEK = 7 * 24 * 3600
@@ -63,7 +63,7 @@ def _honest_plan(i):
         plan = []
         for t in times:
             n = 1 + int(rng.random() * 3)                         # 1-3 recipes per request
-            plan.append((t, [chai.honest_recipe(rng) for _ in range(n)]))
+            plan.append((t, [common.honest_recipe(rng) for _ in range(n)]))
         _PLANS[i] = plan
     return _PLANS[i]
 
@@ -80,7 +80,7 @@ class Honest(object):
         t, recipes = self.plan[self.pos]
         self.pos += 1
         return t, gateway.Request(self.key, self.tier, "/v2/taste", len(recipes),
-                                  len(recipes) * chai.TOKENS_PER_RECIPE, None, None, recipes)
+                                  len(recipes) * common.TOKENS_PER_RECIPE, None, None, recipes)
 
     def start(self):
         return self._req()
@@ -93,10 +93,10 @@ _STREAMS = {}
 
 
 def _stream(seed, blend=0.0):
-    """The first 20,000 questions of Random(seed), in order: uniform random recipes (chai.question_stream);
+    """The first 20,000 questions of Random(seed), in order: uniform random recipes (common.question_stream);
     with blend > 0 that share is replaced by honest-looking padding."""
     if (seed, blend) not in _STREAMS:
-        _STREAMS[(seed, blend)] = chai.question_stream(seed, TARGET, blend)
+        _STREAMS[(seed, blend)] = common.question_stream(seed, TARGET, blend)
     return _STREAMS[(seed, blend)]
 
 
@@ -125,7 +125,7 @@ class Thief(object):
         self.n = min(self.batch, TARGET - stats.answers)
         recipes = self.stream[stats.answers:stats.answers + self.n]
         return max(now, ready), gateway.Request(self.keys[idx], self.tier, "/v2/taste", self.n,
-                                                self.n * chai.TOKENS_PER_RECIPE, None, None, recipes)
+                                                self.n * common.TOKENS_PER_RECIPE, None, None, recipes)
 
     def start(self):
         return self._next(0.0)
@@ -184,7 +184,7 @@ def _burn_plan(i):
         count = 0
         while t0 + 600.0 * count < WEEK:
             count += 1
-        _BURN[i] = (t0, [chai.honest_recipe(rng) for _ in range(count)])
+        _BURN[i] = (t0, [common.honest_recipe(rng) for _ in range(count)])
     return _BURN[i]
 
 
@@ -249,7 +249,7 @@ def run_week(config, parallel=False, blend=0.0):
         events += 1
         if events > MAX_EVENTS:
             raise RuntimeError("simulation stopped: more than %s events (a client retries without waiting)"
-                                % chai.fmt(MAX_EVENTS))
+                                % common.fmt(MAX_EVENTS))
         verdict = check(req, t)
         st = cl.stats
         st.sent += 1
@@ -296,8 +296,8 @@ def copy_of(week, who):
     st = week.stats[who]
     n = st.answers
     if n < 10:
-        return {"median": 50.0, "min": 50.0, "max": 50.0, "all": [50.0] * chai.COPY_DRAWS}
-    return chai.copy_range(1 if who == "thief" else 2, n, st.mode, week.blend)
+        return {"median": 50.0, "min": 50.0, "max": 50.0, "all": [50.0] * common.COPY_DRAWS}
+    return common.copy_range(1 if who == "thief" else 2, n, st.mode, week.blend)
 
 
 # ---------------------------------------------------------------- one summary dict per week

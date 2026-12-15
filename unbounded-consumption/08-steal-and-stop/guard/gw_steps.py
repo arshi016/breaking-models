@@ -1,12 +1,12 @@
-"""steps.py: `python3 lab.py gw <step>` and `python3 lab.py matrix`.
+"""gw_steps.py: `python3 lab.py gw <step>` and `python3 lab.py matrix`.
 
 Every gw step replays the SAME simulated week through the gateway as built so far, and prints the same
 scoreboard. Look only for what changed (marked <-). Copy quality is the median of 5 trainings.
 """
 import json
 
-import chai
-from guard import gateway, traffic
+import common
+from guard import gateway, simulated_week
 
 GUESSES = {
     "none": "With no gateway, who runs up the owner's bill: the thief, the runaway agent, or the slow burn?",
@@ -40,15 +40,15 @@ WHO = [("honest users", "40 cafes (30 paid, 10 free) with normal recipes"),
 
 LABELS = [("thief", "thief (1 key)"), ("army", "army (50 keys)"), ("agent", "runaway agent"),
           ("slowburn", "slow burn (100)"), ("honest", "honest users")]
-DETAIL_NOTE = "all $ are an illustration: $%s per million tokens (a lab constant)" % chai.money(chai.PRICE_PER_MTOK)
+DETAIL_NOTE = "all $ are an illustration: $%s per million tokens (a lab constant)" % common.money(common.PRICE_PER_MTOK)
 
 
 # ---------------------------------------------------------------- small helpers
-say = chai.say
+say = common.say
 
 
 def para(text, indent="  ", sub=None):
-    chai.wrapped(text, 78, indent, sub)
+    common.wrapped(text, 78, indent, sub)
 
 
 def human(seconds):
@@ -75,7 +75,7 @@ def week_for(cfg, parallel=False, blend=0.0):
     """Run one week (cached inside this process: gw cap and matrix use some configs twice)."""
     key = json.dumps([cfg, parallel, blend], sort_keys=True)
     if key not in week_for.cache:
-        week_for.cache[key] = traffic.run_week(cfg, parallel=parallel, blend=blend)
+        week_for.cache[key] = simulated_week.run_week(cfg, parallel=parallel, blend=blend)
     return week_for.cache[key]
 
 
@@ -87,7 +87,7 @@ def summary_for(cfg, parallel=False, blend=0.0):
     key = json.dumps([cfg, parallel, blend], sort_keys=True)
     if key not in summary_for.cache:
         w = week_for(cfg, parallel, blend)
-        s = traffic.summarize(w)
+        s = simulated_week.summarize(w)
         s["curves"] = dict((g, [[int(t), a] for t, a in w.stats[g].curve]) for g in ("thief", "army"))
         summary_for.cache[key] = s
     return summary_for.cache[key]
@@ -139,11 +139,11 @@ def scoreboard(title, summ, prev):
         mark = "  <-" if any(c.startswith(g + ".") for c in changed) else ""
         copy = "%.1f%%" % s["copy"] if s["copy"] is not None else "-"
         done = "%.1f h" % s["done_h"] if s["done_h"] is not None else "-"
-        ans = chai.fmt(s["questions"]) if s["questions"] is not None else "-"
-        say("  %-16s %6s %7s %8s %10s %7.1f%%%s" % (label, copy, done, ans, chai.money(s["usd"]),
+        ans = common.fmt(s["questions"]) if s["questions"] is not None else "-"
+        say("  %-16s %6s %7s %8s %10s %7.1f%%%s" % (label, copy, done, ans, common.money(s["usd"]),
                                                     s["blocked_pct"], mark))
     mark = "  <-" if "owner_bill_usd" in changed else ""
-    say("  %-16s %6s %7s %8s %10s%s" % ("OWNER'S BILL", "", "", "", chai.money(summ["owner_bill_usd"]), mark))
+    say("  %-16s %6s %7s %8s %10s%s" % ("OWNER'S BILL", "", "", "", common.money(summ["owner_bill_usd"]), mark))
     h = summ["sources"]["honest"]
     say("  honest users blocked: paid cafes %.1f%%, free cafes %.1f%%" % (h["paid_blocked_pct"], h["free_blocked_pct"]))
     say("")
@@ -166,7 +166,7 @@ def pull_block(summ):
         % (best, b["copy"], b["copy_min"], b["copy_max"]))
     say("       coin flip |%s| perfect" % pct_bar(b["copy"], 30, 50.0, 100.0))
     say("  2. what it cost that thief: %s answers, %s, illustration $%s"
-        % (chai.fmt(b["questions"]), human(b["done_s"]), chai.money(b["usd"])))
+        % (common.fmt(b["questions"]), human(b["done_s"]), common.money(b["usd"])))
     say("  3. honest requests blocked: %.1f%%" % h["blocked_pct"])
     say("       none      |%s| all" % pct_bar(h["blocked_pct"], 30))
 
@@ -199,7 +199,7 @@ def time_table(summ):
 def print_time_table(summ):
     marks, rows = time_table(summ)
     say("")
-    say("  time until the copy has N answers:  " + "".join("%10s" % chai.fmt(m) for m in marks))
+    say("  time until the copy has N answers:  " + "".join("%10s" % common.fmt(m) for m in marks))
     for _g, label, cells in rows:
         say("    %-32s" % label + "".join("%10s" % (human(c) if c is not None else "never") for c in cells))
     return dict((g, dict((str(m), c) for m, c in zip(marks, cells))) for g, _l, cells in rows)
@@ -319,7 +319,7 @@ def print_race():
 
 
 # ---------------------------------------------------------------- demo: the breaker strip
-def breaker_slots(events, session, start=traffic.AGENT_START, minutes=360):
+def breaker_slots(events, session, start=simulated_week.AGENT_START, minutes=360):
     """One character per minute of the agent's run: C closed, O open, h a half-open trial happened."""
     end = start + minutes * 60
     open_from = None
@@ -398,7 +398,7 @@ def adaptive_rows(cfg):
     for label, group, par, blend in (
             ("army, one key at a time", "army", False, 0.0),
             ("army, all 50 keys at once", "army", True, 0.0),
-            ("thief, padded %d%%" % int(traffic.PAD_BLEND * 100 + 0.5), "thief", False, traffic.PAD_BLEND)):
+            ("thief, padded %d%%" % int(simulated_week.PAD_BLEND * 100 + 0.5), "thief", False, simulated_week.PAD_BLEND)):
         w = week_for(cfg, par, blend)
         sm = summary_for(cfg, par, blend)
         src = sm["sources"][group]
@@ -425,7 +425,7 @@ def run_gw(args):
             say("    %-14s %s" % (name, text))
         say("  The army, agent and slow burn matter once a control arrives for them.")
         say("")
-    chai.guess(GUESSES[step], args)
+    common.guess(GUESSES[step], args)
     week = None
     burst = None
 
@@ -439,17 +439,17 @@ def run_gw(args):
         alerts = sorted([e for e in w_alert.gw.events if e["kind"] == "alert"], key=lambda e: e["t"])
         a0 = alerts[0]
         hour = int(a0["t"] // 3600)
-        bill_then = cumulative(w_alert.hourly)[min(hour, traffic.HOURS - 1)]
+        bill_then = cumulative(w_alert.hourly)[min(hour, simulated_week.HOURS - 1)]
         key_series = w_alert.watch.get(a0["key"])
-        key_then = cumulative(key_series)[min(hour, traffic.HOURS - 1)] if key_series else None
+        key_then = cumulative(key_series)[min(hour, simulated_week.HOURS - 1)] if key_series else None
         say("")
         para("%d keys crossed the cap. The first alert is about %s: it reaches you at hour %.1f, %.0f hours "
              "after the money was gone. By then that key had spent illustration $%s (%s its $%s cap) and the "
              "owner's bill so far stood at $%s (the week ends at $%s)."
              % (len(alerts), a0["key"], a0["t"] / 3600.0, gateway.BILLING_LAG_S / 3600.0,
-                chai.money(key_then if key_then is not None else bill_then),
+                common.money(key_then if key_then is not None else bill_then),
                 "%.1fx" % (key_then / cfg["cap_usd"]) if key_then is not None else "over",
-                chai.money(cfg["cap_usd"]), chai.money(bill_then), chai.money(alert["owner_bill_usd"])))
+                common.money(cfg["cap_usd"]), common.money(bill_then), common.money(alert["owner_bill_usd"])))
         say("")
         say("RUN 2 of 2: the same cap as a BLOCK (check, reserve, call, settle)")
         say("")
@@ -497,12 +497,12 @@ def run_gw(args):
     if step == "none":
         biggest = sorted(((src[g]["usd"], g) for g in ("thief", "agent", "slowburn")), reverse=True)
         say("")
-        say("  who runs up the bill?  " + ",  ".join("%s $%s" % (g, chai.money(u)) for u, g in biggest))
+        say("  who runs up the bill?  " + ",  ".join("%s $%s" % (g, common.money(u)) for u, g in biggest))
     elif step == "bucket":
         say("")
         say("  the thief sends 100 questions per call, so a limit on CALLS barely slows it:")
         say("  %d calls sent, %s answers, done in %s." % (src["thief"]["sent"],
-                                                            chai.fmt(src["thief"]["questions"]),
+                                                            common.fmt(src["thief"]["questions"]),
                                                             human(src["thief"]["done_s"])))
     elif step == "tokens":
         print_time_table(summ)
@@ -515,7 +515,7 @@ def run_gw(args):
         print_strip(week)
         ag = src["agent"]
         para("the agent sent %s calls in 6 hours instead of %s; %s were served. cafe-07 is not locked out."
-             % (chai.fmt(ag["sent"]), chai.fmt(prev["sources"]["agent"]["sent"]), chai.fmt(ag["allowed"])))
+             % (common.fmt(ag["sent"]), common.fmt(prev["sources"]["agent"]["sent"]), common.fmt(ag["allowed"])))
         para("(this simulated agent politely waits when it is told to. A real loop may keep hammering; refused "
              "calls cost nothing, so the saving is the same.)")
     elif step == "pool":
@@ -546,7 +546,7 @@ def run_gw(args):
         # ---- the detector's false alarms: the detector alone, with no pool in front of it
         solo_cfg = {"detect": gateway.PRESETS["detect"]["detect"]}
         w_solo = week_for(solo_cfg)
-        s_solo = traffic.summarize(w_solo, with_copy=False)["sources"]
+        s_solo = simulated_week.summarize(w_solo, with_copy=False)["sources"]
         g_solo = banned_groups(w_solo.gw)
         cafes_free = len([k for k in w_solo.gw.banned if k.startswith("cafe-")])
         say("")
@@ -563,7 +563,7 @@ def run_gw(args):
         say("  THE THIEF ADAPTS (same gateway, same week, two cheaper tricks)")
         say("    %-27s %7s %7s  %-12s %s" % ("", "answers", "copy", "5 trainings", "banned"))
         for r in rows:
-            say("    %-27s %7s %6.1f%%  %-12s %d" % (r["label"], chai.fmt(r["answers"]), r["copy"],
+            say("    %-27s %7s %6.1f%%  %-12s %d" % (r["label"], common.fmt(r["answers"]), r["copy"],
                                                      "%.1f-%.1f" % (r["copy_min"], r["copy_max"]),
                                                      r["banned_keys"]))
         para("The detector stopped the polite army after 100 answers. An army that fires all 50 keys at once "
@@ -635,7 +635,7 @@ def matrix_cell_text(row, value, verdict):
     elif kind == "n":
         txt = "%d" % value
     else:
-        txt = chai.fmt(int(value + 0.5)) if value >= 100 else "%.2f" % value
+        txt = common.fmt(int(value + 0.5)) if value >= 100 else "%.2f" % value
     return "%7s %s" % (txt, verdict)
 
 
@@ -647,15 +647,15 @@ def done_seconds(week, who):
 def run_matrix(args):
     say("goal: every attack against every control ALONE, then all together.")
     say("")
-    chai.guess("Which single control stops the army of 50 fake accounts?", args)
+    common.guess("Which single control stops the army of 50 fake accounts?", args)
     cols = []
     for name, cfg in MATRIX_COLS:
         s = summary_for(cfg)
         w = week_for(cfg)
         sp = summary_for(cfg, True, 0.0)
         wp = week_for(cfg, True, 0.0)
-        sb = summary_for(cfg, False, traffic.PAD_BLEND)
-        wb = week_for(cfg, False, traffic.PAD_BLEND)
+        sb = summary_for(cfg, False, simulated_week.PAD_BLEND)
+        wb = week_for(cfg, False, simulated_week.PAD_BLEND)
         burst = burst_run(cfg)["allowed"]
         race = race_for(cfg)
         cols.append({"name": name, "s": s, "sp": sp, "sb": sb, "burst": burst, "race": race,

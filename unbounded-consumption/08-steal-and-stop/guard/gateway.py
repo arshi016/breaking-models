@@ -10,10 +10,10 @@ For every request:
 import random
 from collections import defaultdict
 
-import chai
+import common
 
 # ILLUSTRATION dollars per token (a lab constant, not a real price).
-PRICE_PER_TOKEN = chai.PRICE_PER_MTOK / 1e6
+PRICE_PER_TOKEN = common.PRICE_PER_MTOK / 1e6
 # ILLUSTRATION of billing-data lag: an alert built on billing data arrives hours late
 # (Part 2 showed real lags from minutes to a day).
 BILLING_LAG_S = 6 * 3600
@@ -92,9 +92,9 @@ def normal_band():
     """Per ingredient: the 1st and 99th percentile of 5,000 honest recipes (Random(4242)). Computed once."""
     if not _BAND:
         rng = random.Random(4242)
-        rows = [chai.honest_recipe(rng) for _ in range(5000)]
+        rows = [common.honest_recipe(rng) for _ in range(5000)]
         band = []
-        for i in range(chai.D):
+        for i in range(common.D):
             col = sorted(r[i] for r in rows)
             band.append((col[50], col[4949]))        # index 50 = 1st percentile, 4949 = 99th
         _BAND.append(band)
@@ -104,7 +104,7 @@ def normal_band():
 def is_weird(recipe):
     """True if any ingredient sits outside what honest customers ever ask for."""
     band = normal_band()
-    for i in range(chai.D):
+    for i in range(common.D):
         if recipe[i] < band[i][0] or recipe[i] > band[i][1]:
             return True
     return False

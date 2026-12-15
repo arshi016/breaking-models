@@ -8,9 +8,9 @@
 import json
 import os
 
-import chai
+import common
 
-SECRET = os.path.join(chai.ROOT, "shop", "secret")
+SECRET = os.path.join(common.ROOT, "shop", "secret")
 
 
 def load(name):
@@ -19,7 +19,7 @@ def load(name):
 
 
 V1 = load("chaibot_v1.json")                       # {"bias": ..., "w": [6 numbers]}
-V2 = chai.Net.from_json(load("chaibot_v2.json"))
+V2 = common.Net.from_json(load("chaibot_v2.json"))
 V3 = load("chaibot_v3.json")
 
 
@@ -38,11 +38,11 @@ def taste_v1(recipe):
 
 # ---------------------------------------------------------------- v2: the neural taste model
 def taste_v2(recipe):
-    return chai.api_score(V2, recipe)
+    return common.api_score(V2, recipe)
 
 
 def label_v2(score):
-    return "Great" if score >= chai.GREAT_AT else "Meh"
+    return "Great" if score >= common.GREAT_AT else "Meh"
 
 
 _EXAM = []
@@ -51,7 +51,7 @@ _EXAM = []
 def exam():
     """The 1,000-recipe exam (500 Great, 500 Meh), built once."""
     if not _EXAM:
-        _EXAM.append(chai.build_exam(V2))
+        _EXAM.append(common.build_exam(V2))
     return _EXAM[0]
 
 
