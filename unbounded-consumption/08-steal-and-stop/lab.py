@@ -2,7 +2,7 @@
 """lab.py: the one command of the lab.   python3 lab.py <command>      (Windows: py lab.py <command>)
 
     shop/    ChaiBot: the secret models, and the API that answers questions
-    thief/   the attacks, named by the model they steal: v0, v1, v2, v3
+    thief/   the attacks, named by the model they steal: v0, v1, v2
     guard/   the gateway that stops the thief: gw <step>, matrix
 """
 import argparse
@@ -22,7 +22,6 @@ COMMANDS = {
     "solve":  ("thief.v1_solve",     "run",        "answer key for v1: steals all 7 numbers with 7 questions"),
     "copy":   ("thief.v2_copy",      "run",        "train a copy of the neural taste model from its answers"),
     "thief":  ("thief.v2_smart_thieves", "run",        "be the smart thief: wiggle, find the edge, race random"),
-    "width":  ("thief.v3_width",     "run",        "read a hidden number off a tiny language model"),
     "gw":     ("guard.gw_steps",     "run_gw",     "build the gateway, one step at a time: gw " + "|".join(GW_STEPS)),
     "matrix": ("guard.gw_steps",     "run_matrix", "finale: every attack against every control"),
 }

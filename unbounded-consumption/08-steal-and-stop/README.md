@@ -18,7 +18,7 @@ lab.py       the one command: python3 lab.py <command>
 common.py    shared bits: recipes, the tiny neural net, printing
 
 shop/        the dukaan: ChaiBot
-  models.py          the 4 secret models: v0 price, v1 linear, v2 neural net, v3 language model
+  models.py          the 3 secret models: v0 price, v1 linear, v2 neural net
   api_server.py      the API that answers questions
   secret/            the secret numbers (pretend you cannot open this)
 
@@ -29,7 +29,6 @@ thief/       the chor: the attacks, named by the model they steal
   v1_solve.py        lab.py solve   the answer key for v1
   v2_copy.py         lab.py copy    train a copy of the neural net on its answers
   v2_smart_thieves.py lab.py thief  smarter questions: random vs scout thief vs committee thief
-  v3_width.py        lab.py width   read the hidden width of a tiny language model
 
 guard/       the chaukidar: the gateway
   gateway.py         the controls: window, bucket, cap, breaker, pool, leakless, detect
@@ -47,7 +46,6 @@ guard/       the chaukidar: the gateway
 | `solve` | the answer key: all 7 numbers with 7 questions |
 | `copy` | train a copy of the neural model (slow laptop: `copy --quick`) |
 | `thief` | think like a smart thief (`--round 3` jumps to the race) |
-| `width` | read a number the owner never published |
 | `gw none` ... `gw detect` | add one control at a time: none, window, bucket, tokens, cap, breaker, pool, leakless, detect |
 | `matrix` | every attack against every control |
 

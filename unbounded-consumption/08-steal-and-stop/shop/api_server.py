@@ -5,8 +5,6 @@
   POST /v2/taste  {"recipes": [...]}      -> {"scores": [...], "labels": ["Great", "Meh", ...]}
   GET  /v2/exam                           -> {"recipes": 1,000 exam recipes}
   POST /v2/grade  {"predictions": "0110..."} -> how many the copy got right
-  GET  /v3/vocab                          -> {"words": 64 words}
-  POST /v3/next   {"prompt": ["masala", "chai"]} -> {"scores": {word: score}}
 
 The thief only sees these answers. It never opens shop/secret/.
 """
@@ -33,11 +31,6 @@ def answer(path, body):
     if path == "/v2/grade":
         predictions = [int(ch) for ch in body["predictions"]]
         return common.grade(predictions, models.exam()[1])
-    if path == "/v3/vocab":
-        return {"words": models.VOCAB}
-    if path == "/v3/next":
-        scores = models.next_scores_v3(body["prompt"])
-        return {"scores": dict(zip(models.VOCAB, scores))}
     raise KeyError(path)
 
 
