@@ -47,9 +47,3 @@ class Api:
 
     def grade(self, predictions):
         return self.call("/v2/grade", {"predictions": predictions})
-
-    def vocab(self):
-        return self.call("/v3/vocab")
-
-    def next(self, words):
-        return self.call("/v3/next", {"prompt": words})
