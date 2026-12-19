@@ -42,7 +42,7 @@ def run(args):
         return 0
     if round_2_edge(shop):
         say(color(GREEN, "Done. You thought like a thief: scout, wiggle, find the edge."))
-        say("Round 3, the race, runs on the big screen. At home:  python3 lab.py thief --round 3")
+        say("Round 3 is the race:  python3 lab.py thief --round 3")
     shop.close()
     return 0
 

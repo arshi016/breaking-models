@@ -6,7 +6,7 @@ Every right number opens one lock of the vault.
   you type   p          -> ask about the plain recipe (tea 1, boil 1, everything else 0)
   you type   t=2        -> ask about the plain recipe with tea 2
   you type   t 0.25     -> answer: "I think tea's number is 0.25"
-  you type   hint       -> the method, step by step (never the numbers)
+  you type   hint       -> your next step (never the secret numbers)
 """
 import random
 
@@ -43,7 +43,7 @@ def run(args):
         if line in ("quit", "exit", "q"):
             break
         if line == "hint":
-            print_hint()
+            print_hint(opened, plain_score)
             continue
 
         if line == "p" or "=" in line:
@@ -75,6 +75,8 @@ def run(args):
                 common.say("   %s %.2f  %s" % (lock, secret_numbers[lock], common.color(common.GREEN, "correct, lock opened")))
             else:
                 common.say("   %s %s  not right yet" % (lock, words[1]))
+                if lock == "start":
+                    common.say("   remember: the plain cup = start + tea + boil, so  start = plain - tea - boil")
             common.say("")
             continue
 
@@ -99,10 +101,21 @@ def print_instructions():
     common.say("")
 
 
-def print_hint():
-    common.say("HINT: 1. Ask  p , the plain cup: tea 1, boil 1, everything else 0.")
-    common.say("      2. Change ONE ingredient by 1, like  t=2  or  m=1. The score moves by that ingredient's number.")
-    common.say("      3. Start comes last. The plain cup = start + tea + boil, so  start = plain - tea - boil.")
+def print_hint(opened, plain_score):
+    """Your next step: the first lock still shut. Never a secret number."""
+    if plain_score is None:
+        common.say("HINT: first ask  p , the plain cup (tea 1, boil 1, everything else 0). Its score is your base.")
+    else:
+        for i, ingredient in enumerate(INGREDIENTS):
+            if ingredient not in opened:
+                letter = ingredient[0]
+                one_more = PLAIN_RECIPE[i] + 1
+                common.say("HINT: next lock, %s. Ask  %s=%g  (one more than the plain cup)." % (ingredient, letter, one_more))
+                common.say("      Its score minus the plain score %.2f is %s's number. Then type  %s <that number>." % (plain_score, ingredient, letter))
+                break
+        else:
+            common.say("HINT: last lock, start. The plain cup = start + tea + boil,")
+            common.say("      so  start = %.2f - tea - boil  (use the numbers you found). Then type  start <that number>." % plain_score)
     common.say("")
 
 
