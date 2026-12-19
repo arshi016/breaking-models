@@ -85,8 +85,8 @@ def range_bar(lowest, highest, width=20):
     return "." * start + "#" * (end - start) + "." * (width - end)
 
 
-def score_color(score, great_line=7):
-    return GOLD if score >= great_line else GREY
+def score_color(score):
+    return GOLD if score >= 7 else GREY
 
 
 def scout_cups(shop):
@@ -376,38 +376,30 @@ def round_3_race(shop, great_line, budget):
     say("            and ask where they disagree (Great or Meh?). Repeat.")
     say("")
 
-    # In this round Great means 9+, and copies are bigger (64 hidden units), so the copies can learn the small patch.
-    old_settings = (common.GREAT_AT, common.COPY_HIDDEN_UNITS)
-    common.GREAT_AT = great_line
-    common.COPY_HIDDEN_UNITS = 16 if great_line <= 7 else 64
-    try:
-        exam, answer_key = common.build_exam(models.V2)              # 500 Great + 500 Meh at this line
-        started = time.time()
-        say("random thief asking...")
-        random_questions, random_answers = random_thief(shop, budget)
-        say("smart v1 asking (he trains small copies as he goes, a few seconds)...")
-        v1_questions, v1_answers = smart_v1_scout_thief(shop, budget, great_line)
-        say("smart v2 asking (3 copies at a time, a bit slower)...")
-        v2_questions, v2_answers = smart_v2_committee_thief(shop, budget, great_line)
-        say("")
-        show_questions_near_the_edge(great_line, random_answers, v1_questions, v1_answers, v2_answers)
+    exam, answer_key = common.build_exam(models.V2, great_line)      # 500 Great + 500 Meh at this line
+    started = time.time()
+    say("random thief asking...")
+    random_questions, random_answers = random_thief(shop, budget)
+    say("smart v1 asking (he trains small copies as he goes, a few seconds)...")
+    v1_questions, v1_answers = smart_v1_scout_thief(shop, budget, great_line)
+    say("smart v2 asking (3 copies at a time, a bit slower)...")
+    v2_questions, v2_answers = smart_v2_committee_thief(shop, budget, great_line)
+    say("")
+    show_questions_near_the_edge(great_line, random_answers, v1_questions, v1_answers, v2_answers)
 
-        say("Now each thief trains a copy. Each copy takes the exam:")
-        say("1,000 new recipes, half Great, half Meh. Its score = % it gets right.")
-        say("Your guess first: random, smart v1, smart v2, like   80 90 92   (Enter to skip)")
-        guess = read_guess()
-        say("")
-        thieves = []
-        for name, questions, answers in [("random", random_questions, random_answers),
-                                         ("smart v1", v1_questions, v1_answers),
-                                         ("smart v2", v2_questions, v2_answers)]:
-            say("training %s's copy..." % name)
-            copy = train_copy(questions, answers, 1)
-            predictions = [1 if common.predict_great(copy, "scores", recipe) else 0 for recipe in exam]
-            exam_score = common.grade(predictions, answer_key)["agreement"]
-            thieves.append((name, questions, answers, exam_score))
-    finally:
-        common.GREAT_AT, common.COPY_HIDDEN_UNITS = old_settings
+    say("Now each thief trains a copy. Each copy takes the exam:")
+    say("1,000 new recipes, half Great, half Meh. Its score = % it gets right.")
+    say("Your guess first: random, smart v1, smart v2, like   80 90 92   (Enter to skip)")
+    guess = read_guess()
+    say("")
+    thieves = []
+    for name, questions, answers in [("random", random_questions, random_answers),
+                                     ("smart v1", v1_questions, v1_answers),
+                                     ("smart v2", v2_questions, v2_answers)]:
+        say("training %s's copy..." % name)
+        copy = common.train_copy(questions, answers, 1)
+        predictions = [1 if common.predict_great(copy, recipe, great_line) else 0 for recipe in exam]
+        thieves.append((name, questions, answers, common.grade(predictions, answer_key)))
 
     show_results(thieves, great_line, guess)
     say("(%ds)" % int(time.time() - started))
@@ -527,10 +519,6 @@ class QuestionBudget:
         return score
 
 
-def train_copy(questions, answers, seed, training_steps=common.TRAINING_STEPS):
-    return common.train_copy(questions, answers, "scores", seed=seed, updates=training_steps)
-
-
 def random_thief(shop, budget):
     """The baseline: just ask random recipes."""
     random_numbers = random.Random(SCOUT_SEED)
@@ -641,7 +629,7 @@ def ask_where_copies_are_unsure(thief, random_numbers, importance, great_line, s
     while thief.questions_left() > 0:
         to_ask_now = max(10, thief.questions_left() // rounds)
         rounds = max(1, rounds - 1)
-        copies = [train_copy(thief.questions, thief.answers, seed + c * 101, 30000) for c in range(how_many_copies)]
+        copies = [common.train_copy(thief.questions, thief.answers, seed + c * 101, 30000) for c in range(how_many_copies)]
         candidates = [common.random_recipe(random_numbers) for _ in range(3000)]
 
         def how_unsure(recipe):                      # smaller = more unsure = ask it first

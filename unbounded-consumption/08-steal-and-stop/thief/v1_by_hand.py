@@ -1,7 +1,7 @@
 """v1_by_hand.py: `python3 lab.py v1`. Steal ChaiBot v1 by hand.
 
 You ask ChaiBot about recipes, do the maths yourself, and type the 7 numbers you find.
-Every right number opens one lock of the vault. `python3 lab.py solve` is the answer key.
+Every right number opens one lock of the vault.
 
   you type   p          -> ask about the plain recipe (tea 1, boil 1, everything else 0)
   you type   t=2        -> ask about the plain recipe with tea 2

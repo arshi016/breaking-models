@@ -29,6 +29,6 @@ the sessions' live games are closed.
 
 | Lab | What you see | Cost |
 |---|---|---|
-| [`08-steal-and-stop`](08-steal-and-stop/) | Steal a live model only by asking it questions, then build the gateway that stops the thief, with a scoreboard after every step | Free. Offline, no key, no account |
+| [`08-steal-and-stop`](08-steal-and-stop/) | Steal a model only by asking it questions: crack v1 by hand, then be the smart thief on v2 | Free. Offline, no key, no account |
 
 All links: https://arshichadha.com/breaking-models/links/

@@ -1,7 +1,6 @@
 """ask_api.py: how the thief talks to the shop. Plain HTTP + JSON, nothing else.
 
     api = Api()                    # starts the shop on this laptop
-    api.price(3)                   # {"price_rs": 100}
     api.taste("v2", [recipe])      # {"scores": [...], "labels": [...]}
 """
 import json
@@ -16,9 +15,9 @@ class Api:
         self.shop, self.url = api_server.start()
         self.http = urllib.request.build_opener(urllib.request.ProxyHandler({}))    # never use a proxy
 
-    def call(self, path, body=None):
-        data = None if body is None else json.dumps(body).encode()
-        req = urllib.request.Request(self.url + path, data=data, headers={"Content-Type": "application/json"})
+    def call(self, path, body):
+        req = urllib.request.Request(self.url + path, data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
         with self.http.open(req, timeout=10) as r:
             return json.loads(r.read())
 
@@ -27,9 +26,6 @@ class Api:
         self.shop.server_close()
 
     # ---------------------------------------------------------- the questions a thief can ask
-    def price(self, cups):
-        return self.call("/v0/price", {"cups": cups})
-
     def taste(self, version, recipes):
         return self.call("/%s/taste" % version, {"recipes": recipes})
 
@@ -41,9 +37,3 @@ class Api:
             out["scores"] += d["scores"]
             out["labels"] += d.get("labels", [])
         return out
-
-    def exam(self):
-        return self.call("/v2/exam")
-
-    def grade(self, predictions):
-        return self.call("/v2/grade", {"predictions": predictions})

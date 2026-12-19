@@ -1,6 +1,5 @@
-"""models.py: ChaiBot's three SECRET models. Only the shop (server.py) uses this file.
+"""models.py: ChaiBot's two SECRET models. The shop answers questions with them.
 
-  v0  price formula          2 secret numbers   (written below)
   v1  linear taste meter     7 secret numbers   (secret/chaibot_v1.json)
   v2  small neural network   129 secret numbers (secret/chaibot_v2.json)
 """
@@ -21,11 +20,6 @@ V1 = load("chaibot_v1.json")                       # {"bias": ..., "w": [6 numbe
 V2 = common.Net.from_json(load("chaibot_v2.json"))
 
 
-# ---------------------------------------------------------------- v0: price = 30 x cups + 10
-def price_v0(cups):
-    return 30 * cups + 10
-
-
 # ---------------------------------------------------------------- v1: start + tea x w0 + milk x w1 + ...
 def taste_v1(recipe):
     t = V1["bias"]
@@ -41,13 +35,3 @@ def taste_v2(recipe):
 
 def label_v2(score):
     return "Great" if score >= common.GREAT_AT else "Meh"
-
-
-_EXAM = []
-
-
-def exam():
-    """The 1,000-recipe exam (500 Great, 500 Meh), built once."""
-    if not _EXAM:
-        _EXAM.append(common.build_exam(V2))
-    return _EXAM[0]
