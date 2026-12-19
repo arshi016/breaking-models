@@ -20,6 +20,12 @@
   a.link:focus-visible, a.link:hover { border-color: var(--accent); outline: none; }
   .name { font-size: 17px; font-weight: 700; }
   .what { font-size: 14px; color: var(--dim); text-align: right; }
+  a.link.main { background: var(--accent); border-color: var(--accent); color: #FFFFFF; }
+  a.link.main .what { color: #FFE9D6; }
+  a.link.main:focus-visible, a.link.main:hover { border-color: var(--ink); }
+  a.link.chat { margin-top: 12px; background: #FFF7EE; border: 1.5px dashed var(--accent);
+                flex-direction: column; align-items: flex-start; gap: 2px; }
+  a.link.chat .what { text-align: left; }
 </style>
 </head>
 <body>
@@ -27,20 +33,27 @@
   <p class="eyebrow">Breaking Models · AI security</p>
   <h1>Keep breaking models</h1>
 
-  <a class="link" href="https://www.youtube.com/@CyberSakhi">
-    <span class="name">YouTube</span><span class="what">@CyberSakhi</span>
+  <a class="link main" href="https://www.youtube.com/@CyberSakhi?sub_confirmation=1">
+    <span class="name">YouTube</span><span class="what">Subscribe · @CyberSakhi</span>
   </a>
-  <a class="link" href="https://discord.gg/FvSqxAjAP7">
+  <a class="link" href="https://discord.gg/epq3643FP">
     <span class="name">Discord</span><span class="what">The community</span>
   </a>
   <a class="link" href="https://github.com/arshi016/breaking-models">
     <span class="name">Labs</span><span class="what">GitHub</span>
   </a>
   <a class="link" href="https://luma.com/breaking-models">
-    <span class="name">Next sessions</span><span class="what">Luma</span>
+    <span class="name">Next sessions</span><span class="what">Luma calendar</span>
+  </a>
+  <a class="link" href="https://www.meetup.com/bay-area-ai-security-research/">
+    <span class="name">Meetup</span><span class="what">Join the group</span>
   </a>
   <a class="link" href="https://www.linkedin.com/in/arshichadha/">
     <span class="name">LinkedIn</span><span class="what">Arshi Chadha</span>
+  </a>
+
+  <a class="link chat" href="https://forms.gle/X15LUNRwrcwPBzc7A">
+    <span class="name">Open for a coffee chat?</span><span class="what">3 quick questions · 1 minute</span>
   </a>
 </main>
 </body>
