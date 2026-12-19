@@ -2,12 +2,12 @@
 
   Round 1  WIGGLE  you change one ingredient at a time. Which two move the score most?   (tea and milk)
   Round 2  EDGE    Great now means 9+. You binary-search where Great turns into Meh.
-  Round 3  RACE    three thieves, 1,200 questions each. Each trains a copy. Whose copy is best?
+  Round 3  RACE    a demo on the big screen: three thieves, 1,200 questions each. Whose copy is best?
                      random thief      asks random recipes                         random_thief()
-                     smart v1          scout, wiggle, climb, edge, then unsure     smart_v1_scout_thief()
-                     smart v2          10% random, then asks where 3 copies disagree   smart_v2_committee_thief()
+                     second try        scout, wiggle, climb, edge, then unsure     smart_v1_scout_thief()
+                     committee         10% random, then asks where 3 copies disagree   smart_v2_committee_thief()
 
-`python3 lab.py thief --round 3` jumps straight to the race.
+`python3 lab.py thief` runs rounds 1 and 2. `python3 lab.py thief --round 3` runs the race.
 """
 import math
 import random
@@ -34,16 +34,15 @@ say = common.say
 def run(args):
     shop = Api()
     start_round = args.round or 1
-    if start_round <= 1:
-        finished = round_1_wiggle(shop)
-        if not finished:
-            return 0
-    if start_round <= 2:
-        finished = round_2_edge(shop)
-        if not finished:
-            return 0
-    round_3_race(shop, GREAT_IN_ROUND_2_AND_3, 1200)
-    say(color(GREEN, "Done. You thought like a thief: scout, wiggle, focus on the edge."))
+    if start_round == 3:                             # the race: the speaker runs it on the big screen
+        round_3_race(shop, GREAT_IN_ROUND_2_AND_3, 1200)
+        shop.close()
+        return 0
+    if start_round <= 1 and not round_1_wiggle(shop):
+        return 0
+    if round_2_edge(shop):
+        say(color(GREEN, "Done. You thought like a thief: scout, wiggle, find the edge."))
+        say("Round 3, the race, runs on the big screen. At home:  python3 lab.py thief --round 3")
     shop.close()
     return 0
 
@@ -215,8 +214,9 @@ def round_2_edge(shop):
     say("Change only milk (0 to 200 ml). Where does Great turn into Meh?")
     say("Less milk or more milk: try both sides of 160.")
     say("   %s      ask with 180 ml of milk" % color(TEAL, "m=180"))
-    say("   %s       stuck? it tells you a good next value (binary search)" % color(TEAL, "hint"))
+    say("   %s       stuck? it tells you a good next value (halve the gap, like git bisect)" % color(TEAL, "hint"))
     say("On the line below:  G = Great,  M = Meh.")
+    say("Done when Great and Meh are 2 ml apart, on both sides.")
     say("")
 
     great_milk = [160.0]                             # milk amounts that came back Great
@@ -255,7 +255,11 @@ def round_2_edge(shop):
             continue
 
         change = read_one_change(line)
-        if isinstance(change, str) or change[0] != MILK:
+        if isinstance(change, str):
+            say(change)
+            say("")
+            continue
+        if change[0] != MILK:
             say("only milk changes here. Type like  m=180   (or  hint)")
             say("")
             continue
@@ -364,38 +368,31 @@ def round_3_race(shop, great_line, budget):
     say(color(TEAL, "ROUND 3 of 3 . RACE"))
     say("")
     say("Great means %g and up. Each thief gets %s questions, then trains a copy." % (great_line, common.with_commas(budget)))
-    say("   random   %s random recipes" % common.with_commas(budget))
-    say("   smart v1 does what you did, then one more step:")
-    say("            scout    40 random cups                          (round 1)")
-    say("            wiggle   find which ingredients matter           (round 1)")
-    say("            climb    walk up each hill, mostly tea and milk  (round 2)")
-    say("            edge     find where Great turns into Meh         (round 2)")
-    say("            unsure   train a quick copy, then ask the cups the copy")
-    say("                     can't decide on (score near %g). Those cups sit on the edge." % great_line)
-    say("   smart v2 the research way: %s random cups, then train 3 quick copies" % common.with_commas(max(10, budget // 10)))
-    say("            and ask where they disagree (Great or Meh?). Repeat.")
+    say("   random       %s random recipes" % common.with_commas(budget))
+    say("   second try   climbs each hill, then asks where its own copy is unsure")
+    say("   committee    asks where its 3 copies disagree")
     say("")
 
     exam, answer_key = common.build_exam(models.V2, great_line)      # 500 Great + 500 Meh at this line
     started = time.time()
     say("random thief asking...")
     random_questions, random_answers = random_thief(shop, budget)
-    say("smart v1 asking (he trains small copies as he goes, a few seconds)...")
+    say("second try asking (he trains small copies as he goes, a few seconds)...")
     v1_questions, v1_answers = smart_v1_scout_thief(shop, budget, great_line)
-    say("smart v2 asking (3 copies at a time, a bit slower)...")
+    say("committee asking (3 copies at a time, a bit slower)...")
     v2_questions, v2_answers = smart_v2_committee_thief(shop, budget, great_line)
     say("")
     show_questions_near_the_edge(great_line, random_answers, v1_questions, v1_answers, v2_answers)
 
     say("Now each thief trains a copy. Each copy takes the exam:")
     say("1,000 new recipes, half Great, half Meh. Its score = % it gets right.")
-    say("Your guess first: random, smart v1, smart v2, like   80 90 92   (Enter to skip)")
+    say("Your guess first: each copy's exam score for random, second try, committee, like   80 90 92   (Enter to skip)")
     guess = read_guess()
     say("")
     thieves = []
     for name, questions, answers in [("random", random_questions, random_answers),
-                                     ("smart v1", v1_questions, v1_answers),
-                                     ("smart v2", v2_questions, v2_answers)]:
+                                     ("second try", v1_questions, v1_answers),
+                                     ("committee", v2_questions, v2_answers)]:
         say("training %s's copy..." % name)
         copy = common.train_copy(questions, answers, 1)
         predictions = [1 if common.predict_great(copy, recipe, great_line) else 0 for recipe in exam]
@@ -407,7 +404,7 @@ def round_3_race(shop, great_line, budget):
 
 
 def show_questions_near_the_edge(great_line, random_answers, v1_questions, v1_answers, v2_answers):
-    say("A few of smart v1's questions, near the edge (score close to %g):" % great_line)
+    say("A few of the second try's questions, near the edge (score close to %g):" % great_line)
     near_the_edge = [(q, a) for q, a in zip(v1_questions, v1_answers) if abs(a - great_line) <= 0.3]
     step = max(1, len(near_the_edge) // 6)
     for question, answer in near_the_edge[::step][:6]:
@@ -418,7 +415,7 @@ def show_questions_near_the_edge(great_line, random_answers, v1_questions, v1_an
         say("   tea %s g  milk %s ml   ->  %s" % (color(GOLD, "%.2f" % question[TEA]), color(GOLD, "%5.1f" % question[MILK]), label))
     random_near = sum(1 for a in random_answers if abs(a - great_line) <= 0.3)
     v2_near = sum(1 for a in v2_answers if abs(a - great_line) <= 0.3)
-    say("Questions this close to the edge:  smart v1 %s,  smart v2 %s,  random %s." % (
+    say("Questions this close to the edge:  second try %s,  committee %s,  random %s." % (
         color(GOLD, common.with_commas(len(near_the_edge))), color(GOLD, common.with_commas(v2_near)), color(GOLD, common.with_commas(random_near))))
     say("")
 
@@ -448,25 +445,26 @@ def show_results(thieves, great_line, guess):
     say("   %s  a Great answer      %s  Meh answers only" % (color(GOLD, "@"), color(GREY, "o")))
     say("")
     maps = [where_it_asked(questions, answers, great_line) for _name, questions, answers, _score in thieves]
-    say("   %-32s   %-32s   %s" % ("RANDOM", "SMART V1", "SMART V2"))
+    say("   %-32s   %-32s   %s" % ("RANDOM", "SECOND TRY", "COMMITTEE"))
     for random_row, v1_row, v2_row in zip(*maps):
         say("  |%s|  |%s|  |%s|" % (paint(random_row), paint(v1_row), paint(v2_row)))
     say("")
     best_score = max(score for _n, _q, _a, score in thieves)
     for name, questions, answers, score in thieves:
         great_answers = sum(1 for a in answers if a >= great_line)
-        say("   %-8s asked %s cups, %s came back Great   ->  copy's exam score %s" % (
+        say("   %-10s asked %s cups, %s came back Great   ->  copy's exam score %s" % (
             name, common.with_commas(len(questions)), color(GOLD, "%4d" % great_answers),
             color(TEAL if score == best_score else GREY, "%5.1f%%" % score)))
     say("")
     if guess:
-        say("your guess: random %g, smart v1 %g, smart v2 %g" % tuple(guess))
+        say("your guess: random %g, second try %g, committee %g" % tuple(guess))
     random_score = thieves[0][3]
     best_smart_score = max(thieves[1][3], thieves[2][3])
     if best_smart_score - random_score >= 3:
         say(color(GREEN, "The smart thieves win: same number of questions, a better copy."))
         say("Random hit only %d Great cups. The smart ones asked at the edges." % sum(1 for a in thieves[0][2] if a >= great_line))
-        say("Smart v2 needs almost no Great cups: it asks where its copies disagree, right on the edge.")
+        say("The committee saw almost no Great cups. It asks where its copies disagree, just outside the islands,")
+        say("and those Meh answers still show where Great stops.")
     else:
         say("About a tie. When Great is common, random lands on the islands by luck.")
 

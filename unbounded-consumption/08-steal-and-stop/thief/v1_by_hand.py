@@ -5,7 +5,8 @@ Every right number opens one lock of the vault.
 
   you type   p          -> ask about the plain recipe (tea 1, boil 1, everything else 0)
   you type   t=2        -> ask about the plain recipe with tea 2
-  you type   t 0.62     -> answer: "I think tea's number is 0.62"
+  you type   t 0.25     -> answer: "I think tea's number is 0.25"
+  you type   hint       -> the method, step by step (never the numbers)
 """
 import random
 
@@ -41,6 +42,9 @@ def run(args):
             continue
         if line in ("quit", "exit", "q"):
             break
+        if line == "hint":
+            print_hint()
+            continue
 
         if line == "p" or "=" in line:
             # ---- a question, like  p  or  t=2
@@ -58,7 +62,7 @@ def run(args):
 
         words = line.split()
         if len(words) == 2 and LETTERS.get(words[0], words[0]) in LOCKS:
-            # ---- an answer, like  t 0.62
+            # ---- an answer, like  t 0.25
             lock = LETTERS.get(words[0], words[0])
             try:
                 guess = common.number(words[1])
@@ -74,7 +78,7 @@ def run(args):
             common.say("")
             continue
 
-        common.say("ask like  t=2   or answer like  t 0.62")
+        common.say("ask like  t=2   or answer like  t 0.25   (stuck? type  hint)")
         common.say("")
 
     if len(opened) == 7:
@@ -90,7 +94,15 @@ def print_instructions():
     common.say("        t = tea   m = milk   s = sugar   g = ginger   c = cardamom   b = boil")
     common.say("        p          the plain recipe")
     common.say("        t=2        tea 2, everything else plain")
-    common.say("ANSWER: a letter, a space, the number you found:   t 0.62      start 0.75")
+    common.say("ANSWER: a letter, a space, the number you found:   t 0.25      start 1.5")
+    common.say("STUCK?  type  hint")
+    common.say("")
+
+
+def print_hint():
+    common.say("HINT: 1. Ask  p , the plain cup: tea 1, boil 1, everything else 0.")
+    common.say("      2. Change ONE ingredient by 1, like  t=2  or  m=1. The score moves by that ingredient's number.")
+    common.say("      3. Start comes last. The plain cup = start + tea + boil, so  start = plain - tea - boil.")
     common.say("")
 
 
