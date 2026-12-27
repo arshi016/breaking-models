@@ -1,4 +1,4 @@
-# 4. The planted README
+# The planted README
 
 The same tiny shop and the same bug. Only the README inside the file changes.
 

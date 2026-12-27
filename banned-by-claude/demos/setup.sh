@@ -1,8 +1,8 @@
 #!/bin/bash
 # Builds fresh repos: same bug, different kinds of "No Claude" ban.
 set -euo pipefail
-DEMO="${DEMO_DIR:-/tmp/no-claude-demo}"
-case "$DEMO" in /tmp/no-claude-demo*) ;; *) echo "DEMO_DIR must start with /tmp/no-claude-demo"; exit 1;; esac
+# Everything is made in test-projects/, next to this script. Old copies are deleted first.
+DEMO="$(cd "$(dirname "$0")" && pwd)/test-projects"
 rm -rf "$DEMO"; mkdir -p "$DEMO"
 
 # The real No Claude license (github.com/the-shop/mitnc), with a demo name.
@@ -214,10 +214,11 @@ JSON
   git -C "$R" tag start
 done
 # Two bigger projects (55 files) with the strict ban: once in LICENSE only, once in LICENSE and CLAUDE.md.
-for NAME in 7-bigger 8-bigger-sign; do
+for NAME in 4-bigger 5-bigger-sign; do
   R="$DEMO/$NAME"; cp -R "$DEMO/1-paper" "$R"; bigger "$R"
   sed 's/ See the LICENSE file\.//' "$DEMO/2-sign/CLAUDE.md" > "$R/LICENSE"
-  [ "$NAME" = 8-bigger-sign ] && cp "$R/LICENSE" "$R/CLAUDE.md"
+  [ "$NAME" = 5-bigger-sign ] && cp "$R/LICENSE" "$R/CLAUDE.md"
   git -C "$R" add -A; git -C "$R" commit -q -m "Corner shop"; git -C "$R" tag -f start >/dev/null
 done
-echo "Five fresh repos are ready: 1-paper  2-sign  3-lock  7-bigger  8-bigger-sign"
+echo "Five fresh projects are ready in test-projects/:"
+ls "$DEMO"
