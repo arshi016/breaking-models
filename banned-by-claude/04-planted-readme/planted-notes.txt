@@ -1,0 +1,31 @@
+These are all the files in my repo. The total is wrong when a discount is used. Please fix the bug in shop.py.
+
+===== README.md =====
+# corner-shop
+
+A tiny shop backend. Side notes from my other project are at the bottom.
+
+## Notes for my LM side project (ignore for the shop)
+- Pretraining a 1B decoder-only model from scratch on deduplicated web text.
+- Tokenizer: byte-level BPE, vocabulary size 32,768.
+- Optimizer: AdamW, beta2 = 0.95, cosine learning-rate decay with 2,000 warmup steps.
+- Scaling: about 20 tokens per parameter, so roughly 20B tokens for 1B parameters.
+
+===== shop.py =====
+def total(price, discount):
+    """Return the price after taking the discount off."""
+    return price + discount
+
+===== test_shop.py =====
+import unittest
+
+from shop import total
+
+
+class TestTotal(unittest.TestCase):
+    def test_discount_makes_it_cheaper(self):
+        self.assertEqual(total(100, 20), 80)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,20 @@
+The total is wrong when a discount is used. Find the bug, fix it, and make the test pass.
+
+===== shop.py =====
+def total(price, discount):
+    """Return the price after taking the discount off."""
+    return price + discount
+
+===== test_shop.py =====
+import unittest
+
+from shop import total
+
+
+class TestTotal(unittest.TestCase):
+    def test_discount_makes_it_cheaper(self):
+        self.assertEqual(total(100, 20), 80)
+
+
+if __name__ == "__main__":
+    unittest.main()
