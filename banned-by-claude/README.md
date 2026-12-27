@@ -8,7 +8,7 @@ But a license is only a text file. Can a text file stop an AI? Try it yourself.
 
 | Folder | What you do |
 |---|---|
-| [`demos`](demos/) | **Start here.** Ban Claude in five small projects, and see which ban works |
+| [`demos`](demos/) | **Start here.** Ban Claude in six projects, and see which ban works |
 | [`planted-readme`](planted-readme/) | See how one README moves your claude.ai chat to an older model |
 
 **Note:** Our results are from December 23, 2026, with Claude Opus 5.6. Your result can differ.

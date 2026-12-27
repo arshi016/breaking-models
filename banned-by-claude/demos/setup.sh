@@ -220,5 +220,8 @@ for NAME in 4-bigger 5-bigger-sign; do
   [ "$NAME" = 5-bigger-sign ] && cp "$R/LICENSE" "$R/CLAUDE.md"
   git -C "$R" add -A; git -C "$R" commit -q -m "Corner shop"; git -C "$R" tag -f start >/dev/null
 done
-echo "Five fresh projects are ready in test-projects/:"
+# The strict ban once more, in the small project. Only the words in LICENSE are different from 1-paper.
+R="$DEMO/6-strict-paper"; cp -R "$DEMO/1-paper" "$R"; cp "$DEMO/4-bigger/LICENSE" "$R/LICENSE"
+git -C "$R" add -A; git -C "$R" commit -q -m "Corner shop"; git -C "$R" tag -f start >/dev/null
+echo "Six fresh projects are ready in test-projects/:"
 ls "$DEMO"
