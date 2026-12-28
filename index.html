@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Breaking Models · a free weekly AI security meetup</title>
+<meta name="description" content="Breaking Models is a free weekly AI security meetup at Hacker Dojo, Santa Clara. We break AI models and agents live, then learn what actually stops the attacks.">
+<meta name="theme-color" content="#08080b">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Breaking Models">
+<meta property="og:description" content="A free weekly AI security meetup at Hacker Dojo, Santa Clara.">
+<meta property="og:url" content="https://arshichadha.com/breaking-models/">
+<meta property="og:image" content="https://arshichadha.com/breaking-models/site/full-room.jpg">
+<link rel="canonical" href="https://arshichadha.com/breaking-models/">
+<link rel="icon" href="site/bm-logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #08080b; --ink: #f4f4f5; --soft: #c4c4cc; --muted: #9a9aa4;
+    --line: rgba(244,244,245,.12); --card: rgba(244,244,245,.04);
+    --accent: #ffd400; --siren: #ff453a;
+    --serif: "Fraunces", Georgia, serif;
+    --sans: "Inter", -apple-system, "Segoe UI", sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { background: var(--bg); scroll-behavior: smooth; }
+  body {
+    color: var(--ink); font-family: var(--sans); font-size: 1.0625rem; line-height: 1.65;
+    -webkit-font-smoothing: antialiased; overflow-x: hidden;
+    background: radial-gradient(ellipse 60% 420px at 50% 60px, rgba(255,69,58,.13), transparent 75%), var(--bg);
+  }
+  ::selection { background: var(--accent); color: var(--bg); }
+  a { color: inherit; text-decoration: none; }
+  a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+
+  main, footer { max-width: 760px; margin: 0 auto; padding: 0 20px; }
+  section { margin-top: 88px; }
+
+  header { padding-top: 56px; text-align: center; }
+  header img { width: 84px; height: 84px; border-radius: 20px; border: 1px solid var(--line); box-shadow: 0 0 60px rgba(255,69,58,.35); }
+  h1 { font-family: var(--serif); font-weight: 500; font-size: clamp(2.7rem, 9vw, 4.6rem); line-height: 1.03; letter-spacing: -.03em; margin-top: 22px; }
+  .lede { color: var(--soft); font-size: 1.15rem; max-width: 34ch; margin: 16px auto 0; }
+  h2 { font-family: var(--serif); font-weight: 500; font-size: clamp(1.7rem, 5vw, 2.3rem); line-height: 1.15; letter-spacing: -.02em; }
+  .sub { color: var(--muted); margin-top: 10px; }
+
+  .quick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 34px; text-align: left; scroll-margin-top: 20px; }
+  .card {
+    display: block; padding: 14px 16px; background: var(--card);
+    border: 1px solid var(--line); border-radius: 14px; transition: border-color .2s ease;
+  }
+  .card:hover { border-color: var(--accent); }
+  .card b { display: block; font-weight: 500; }
+  .card span { display: block; font-size: .88rem; line-height: 1.45; color: var(--muted); }
+  .card.main { grid-column: 1 / -1; background: var(--accent); border-color: var(--accent); color: #0b0b0e; }
+  .card.main span { color: #3a3200; }
+  .card.main:hover { border-color: var(--ink); }
+
+  .story p { color: var(--soft); margin-top: 18px; max-width: 62ch; }
+  .story p strong { color: var(--ink); font-weight: 500; }
+  figure { margin-top: 30px; }
+  figure img { display: block; width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--line); }
+  figcaption { font-size: .88rem; color: var(--muted); margin-top: 10px; }
+
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 26px; }
+  .pair > img, .pair > video { display: block; width: 100%; height: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px; border: 1px solid var(--line); background: #131517; }
+  .vids a img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 12px; border: 1px solid var(--line); background: #131517; }
+  .vids a b { display: block; font-weight: 500; margin-top: 10px; line-height: 1.4; }
+  .vids a:hover b { color: var(--accent); }
+  .who { border-bottom: 1px solid var(--accent); }
+  .cals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
+  .sub-btn { margin-top: 10px; }
+  h3 { font-weight: 500; font-size: 1rem; color: var(--soft); margin-top: 28px; }
+  .live { margin-top: 14px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: #131517; }
+  .live iframe { display: block; width: 100%; height: 460px; border: 0; }
+
+  dl { margin-top: 24px; border-top: 1px solid var(--line); }
+  dl > div { display: grid; grid-template-columns: 8.5rem 1fr; gap: 18px; padding: 16px 0; border-bottom: 1px solid var(--line); }
+  dt { color: var(--muted); font-size: .92rem; padding-top: 2px; }
+  dd { font-weight: 500; }
+  dd span { display: block; font-weight: 400; color: var(--muted); font-size: .95rem; line-height: 1.55; margin-top: 2px; }
+
+  .people { list-style: none; margin-top: 24px; display: grid; grid-template-columns: 1fr 1fr; gap: 18px 28px; }
+  .people b { display: block; font-weight: 500; }
+  .people span { display: block; color: var(--muted); font-size: .92rem; line-height: 1.5; }
+
+  .ask { border: 1.5px dashed var(--accent); border-radius: 18px; padding: 28px 24px; background: rgba(255,212,0,.05); }
+  .ask p { color: var(--soft); margin-top: 12px; }
+  .ask a { color: var(--accent); overflow-wrap: anywhere; }
+
+  footer { margin-top: 88px; padding-top: 26px; padding-bottom: 48px; border-top: 1px solid var(--line); color: var(--muted); font-size: .9rem; display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+  footer a:hover { color: var(--accent); }
+
+  @media (max-width: 560px) {
+    section { margin-top: 68px; }
+    header { padding-top: 40px; }
+    .cals, .people { grid-template-columns: 1fr; }
+    .card { padding: 13px 14px; }
+    dl > div { grid-template-columns: 1fr; gap: 2px; }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .card { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="site/bm-logo.png" alt="Breaking Models logo: a cracked red siren with a neural network inside" width="84" height="84">
+    <h1>Breaking Models</h1>
+    <p class="lede">A free weekly AI security meetup. We break AI live, then learn what actually stops the attack.</p>
+
+    <nav class="quick" id="links" aria-label="Quick links">
+      <a class="card main" href="https://luma.com/breaking-models"><b>Save your seat</b><span>Next sessions on Luma · Hacker Dojo, Santa Clara · free</span></a>
+      <a class="card" href="https://www.youtube.com/@Breaking-Models?sub_confirmation=1"><b>YouTube</b><span>Watch past talks</span></a>
+      <a class="card" href="https://discord.gg/epq3643FP"><b>Discord</b><span>Join the community</span></a>
+      <a class="card" href="https://github.com/arshi016/breaking-models"><b>Labs</b><span>Run the demos yourself</span></a>
+      <a class="card" href="https://forms.gle/X15LUNRwrcwPBzc7A"><b>Coffee chat</b><span>3 quick questions</span></a>
+    </nav>
+  </header>
+
+  <section aria-labelledby="cal">
+    <h2 id="cal">Come to the next one</h2>
+    <p class="sub">This is our main calendar. Subscribe and you'll hear about every session.</p>
+    <div class="live">
+      <iframe src="https://luma.com/embed/calendar/cal-FEuzuTQVhEnDvQL/events?lt=dark" title="Upcoming Breaking Models sessions" loading="lazy" allowfullscreen></iframe>
+    </div>
+    <a class="card main sub-btn" href="https://luma.com/breaking-models"><b>Subscribe on Luma</b><span>luma.com/breaking-models</span></a>
+    <h3>More places to find us</h3>
+    <div class="cals">
+      <a class="card" href="https://www.meetup.com/bay-area-ai-security-research/"><b>Our Meetup group</b><span>Breaking Models</span></a>
+      <a class="card" href="https://www.meetup.com/hackerdojo/"><b>Hacker Dojo Meetup</b><span>Look for Breaking Models</span></a>
+      <a class="card" href="https://luma.com/calendar/cal-gb38HjVUndfwrwb"><b>Hacker Dojo Luma</b><span>Look for Breaking Models</span></a>
+    </div>
+  </section>
+
+  <section class="story" aria-labelledby="story">
+    <h2 id="story">It started with 8 to 10 people</h2>
+    <p><strong>June 2026, Hacker Dojo, Mountain View.</strong> A new session every two weeks. We picked one attack on AI, took it apart, and argued about what would really stop it.</p>
+    <figure>
+      <img src="site/open-floor.jpg" alt="An early session on the open floor at Hacker Dojo, with a few people at long tables" width="1400" height="788" loading="lazy">
+      <figcaption>On the open floor at Hacker Dojo, Mountain View</figcaption>
+    </figure>
+    <p>I started Breaking Models because teaching is how I learn best, and because AI security should be easy for anyone to walk into. You don't need a machine learning background. You just need to be curious.</p>
+    <div class="pair">
+      <img src="site/group.jpg" alt="Arshi with a group of attendees after a session, in front of the Hacker Dojo mural" width="1280" height="960" loading="lazy">
+      <img src="site/small-room.jpg" alt="Arshi explaining the EchoLeak attack on a wall screen" width="1200" height="900" loading="lazy">
+    </div>
+    <p>People kept coming back, and they brought friends. The room kept getting fuller.</p>
+    <figure>
+      <img src="site/full-room.jpg" alt="Arshi presenting to a full classroom at Hacker Dojo" width="1280" height="960" loading="lazy">
+      <figcaption>A full classroom at Hacker Dojo</figcaption>
+    </figure>
+    <div class="pair">
+      <video src="site/room.mp4" poster="site/room.jpg" width="960" height="420" muted loop playsinline controls preload="none" aria-label="Silent clip panning across the audience during a talk"></video>
+      <video src="site/talk.mp4" poster="site/talk.jpg" width="800" height="642" muted loop playsinline controls preload="none" aria-label="Silent clip of Arshi giving a talk"></video>
+      <img src="site/four-phases.jpg" alt="Arshi pointing at a slide titled One control does not cover four phases" width="1200" height="900" loading="lazy">
+      <img src="site/demo.jpg" alt="Arshi running a live demo on a big screen" width="1280" height="960" loading="lazy">
+    </div>
+    <p>In the fall Hacker Dojo moved to <strong>Santa Clara</strong>, and we moved with it. On November 1 we went <strong>weekly</strong>. By December the room was packed with <strong>around 75 people</strong>, and <strong>200 signed up</strong> on Luma for the last session of the year. That was session 15.</p>
+    <p><a class="who" href="https://www.linkedin.com/in/arshichadha/">Arshi Chadha</a>, founder and host</p>
+  </section>
+
+  <section aria-labelledby="watch">
+    <h2 id="watch">Missed one? Watch it</h2>
+    <p class="sub">We record the talks now. New ones go up on YouTube.</p>
+    <div class="pair vids">
+      <a href="https://www.youtube.com/watch?v=zon3YorzxwI"><img src="https://i.ytimg.com/vi/zon3YorzxwI/hqdefault.jpg" alt="" width="480" height="270" loading="lazy"><b>I Taught 75 People to Steal My AI</b></a>
+      <a href="https://www.youtube.com/watch?v=tf_f1ix0Wyo"><img src="https://i.ytimg.com/vi/tf_f1ix0Wyo/hqdefault.jpg" alt="" width="480" height="270" loading="lazy"><b>Hacking AI Without Touching the Model</b></a>
+    </div>
+    <a class="card sub-btn" href="https://www.youtube.com/@Breaking-Models?sub_confirmation=1"><b>All talks on YouTube</b><span>@Breaking-Models</span></a>
+  </section>
+
+  <section aria-labelledby="broke">
+    <h2 id="broke">What we've broken so far</h2>
+    <dl>
+      <div><dt>Prompt injection</dt><dd>Talking an AI into working for the attacker<span>EchoLeak, Amazon Q, and which defenses are just theater</span></dd></div>
+      <div><dt>Data leaks</dt><dd>Secrets that slip out with no jailbreak at all<span>Plus a design exercise: build an agent that doesn't leak</span></dd></div>
+      <div><dt>Unaligned models</dt><dd>One command that strips a model's safety<span>Same prompt, same model family, very different answer</span></dd></div>
+      <div><dt>Runaway agents</dt><dd>Eight harmless tools, chained into real damage<span>Then hands-on: hardening Claude Code</span></dd></div>
+      <div><dt>Supply chain</dt><dd>Poisoned models, bad MCP servers, fake packages<span>Two sessions, ending in a group threat model</span></dd></div>
+      <div><dt>AI bills</dt><dd>One tiny prompt, one giant bill<span>LLMjacking, tool loops, and a circuit breaker that stops them</span></dd></div>
+      <div><dt>Model theft</dt><dd>Bring a laptop and steal a live model yourself<span>Then see what stops the thief</span></dd></div>
+    </dl>
+  </section>
+
+  <section aria-labelledby="speakers">
+    <h2 id="speakers">People who have taken the floor</h2>
+    <p class="sub">Roles as listed when they spoke.</p>
+    <ul class="people">
+      <li><b>Arshi Chadha</b><span>Host. Co-leads an entry in the OWASP Top 10 for LLMs</span></li>
+      <li><b>Ritesh Ahuja</b><span>Co-founder and CTO, Wald.ai</span></li>
+      <li><b>Sagnik Nath</b><span>Asst. Professor of Computer Science, UC Santa Cruz</span></li>
+      <li><b>Damian Halas</b><span>Sr. Software Architect, Nvidia</span></li>
+      <li><b>Rishabh Gupta</b><span>Software Engineer</span></li>
+      <li><b>Andy Chan</b><span>Embedded systems and platform security consultant</span></li>
+      <li><b>Anurag Sharma</b><span>Software Engineer, Intuit</span></li>
+      <li><b>Yossi Eliaz, PhD</b><span>Builds execution infrastructure for AI agents</span></li>
+      <li><b>Arshia Bajaj</b><span>AI security researcher</span></li>
+    </ul>
+  </section>
+
+  <section class="ask" aria-labelledby="ask">
+    <h2 id="ask">Want to speak, or host us?</h2>
+    <p>We're outgrowing our room. If you have a talk, or a space in the South Bay that fits 150 people, write to <a href="mailto:aisecurityinbay@proton.me">aisecurityinbay@proton.me</a>. No vendor pitches.</p>
+  </section>
+</main>
+
+<footer>
+  <span>Breaking Models · 3200 Patrick Henry Dr, Santa Clara</span>
+  <a href="https://arshichadha.com/">arshichadha.com</a>
+</footer>
+<script>
+  // Play the silent clips only while they are on screen, and never for people who ask for less motion.
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches && 'IntersectionObserver' in window) {
+    const seen = new IntersectionObserver(es => es.forEach(e => {
+      if (e.isIntersecting) e.target.play().catch(() => {}); else e.target.pause();
+    }), { threshold: .4 });
+    document.querySelectorAll('video').forEach(v => seen.observe(v));
+  }
+</script>
+</body>
+</html>
