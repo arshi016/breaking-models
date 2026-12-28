@@ -40,13 +40,14 @@
   section { margin-top: 88px; }
 
   header { padding-top: 56px; text-align: center; }
-  header img { width: 84px; height: 84px; border-radius: 20px; border: 1px solid var(--line); box-shadow: 0 0 60px rgba(255,69,58,.35); }
+  header .logo { width: 84px; height: 84px; border-radius: 20px; border: 1px solid var(--line); box-shadow: 0 0 60px rgba(255,69,58,.35); }
   h1 { font-family: var(--serif); font-weight: 500; font-size: clamp(2.7rem, 9vw, 4.6rem); line-height: 1.03; letter-spacing: -.03em; margin-top: 22px; }
   .lede { color: var(--soft); font-size: 1.15rem; max-width: 34ch; margin: 16px auto 0; }
+  .room { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; margin-top: 30px; border-radius: 16px; border: 1px solid var(--line); }
   h2 { font-family: var(--serif); font-weight: 500; font-size: clamp(1.7rem, 5vw, 2.3rem); line-height: 1.15; letter-spacing: -.02em; }
   .sub { color: var(--muted); margin-top: 10px; }
 
-  .quick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 34px; text-align: left; scroll-margin-top: 20px; }
+  .quick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; text-align: left; scroll-margin-top: 20px; }
   .card {
     display: block; padding: 14px 16px; background: var(--card);
     border: 1px solid var(--line); border-radius: 14px; transition: border-color .2s ease;
@@ -77,9 +78,9 @@
   .live iframe { display: block; width: 100%; height: 460px; border: 0; }
 
   dl { margin-top: 24px; border-top: 1px solid var(--line); }
-  dl > div { display: grid; grid-template-columns: 8.5rem 1fr; gap: 18px; padding: 16px 0; border-bottom: 1px solid var(--line); }
+  dl > div { display: grid; grid-template-columns: 5rem 1fr; gap: 12px 18px; padding: 16px 0; border-bottom: 1px solid var(--line); }
   dt { color: var(--muted); font-size: .92rem; padding-top: 2px; }
-  dd { font-weight: 500; }
+  dd { font-weight: 500; grid-column: 2; }
   dd span { display: block; font-weight: 400; color: var(--muted); font-size: .95rem; line-height: 1.55; margin-top: 2px; }
 
   .people { list-style: none; margin-top: 24px; display: grid; grid-template-columns: 1fr 1fr; gap: 18px 28px; }
@@ -98,7 +99,8 @@
     header { padding-top: 40px; }
     .cals, .people { grid-template-columns: 1fr; }
     .card { padding: 13px 14px; }
-    dl > div { grid-template-columns: 1fr; gap: 2px; }
+    dl > div { grid-template-columns: 1fr; gap: 10px; }
+    dd { grid-column: 1; }
   }
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .card { transition: none; } }
 </style>
@@ -106,9 +108,11 @@
 <body>
 <main>
   <header>
-    <img src="site/bm-logo.png" alt="Breaking Models logo: a cracked red siren with a neural network inside" width="84" height="84">
+    <img class="logo" src="site/bm-logo.png" alt="Breaking Models logo: a cracked red siren with a neural network inside" width="84" height="84">
     <h1>Breaking Models</h1>
     <p class="lede">A free weekly AI security meetup. We break AI live, then learn what actually stops the attack.</p>
+
+    <img class="room" src="site/full-room.jpg" alt="Arshi presenting to a full classroom at Hacker Dojo" width="1280" height="960">
 
     <nav class="quick" id="links" aria-label="Quick links">
       <a class="card main" href="https://luma.com/breaking-models"><b>Save your seat</b><span>Next sessions on Luma · Hacker Dojo, Santa Clara · free</span></a>
@@ -147,10 +151,6 @@
       <img src="site/open-floor.jpg" alt="A session on the open floor at Hacker Dojo" width="1400" height="788" loading="lazy">
     </div>
     <p>People kept coming back, and they brought friends. The room kept getting fuller.</p>
-    <figure>
-      <img src="site/full-room.jpg" alt="Arshi presenting to a full classroom at Hacker Dojo" width="1280" height="960" loading="lazy">
-      <figcaption>A full classroom at Hacker Dojo</figcaption>
-    </figure>
     <div class="pair">
       <video src="site/room.mp4" poster="site/room.jpg" width="960" height="420" muted loop playsinline controls preload="none" aria-label="Silent clip panning across the audience during a talk"></video>
       <video src="site/talk.mp4" poster="site/talk.jpg" width="800" height="642" muted loop playsinline controls preload="none" aria-label="Silent clip of Arshi giving a talk"></video>
@@ -173,14 +173,22 @@
 
   <section aria-labelledby="broke">
     <h2 id="broke">What we've broken so far</h2>
+    <p class="sub">Session by session, newest first.</p>
     <dl>
-      <div><dt>Prompt injection</dt><dd>Talking an AI into working for the attacker<span>EchoLeak, Amazon Q, and which defenses are just theater</span></dd></div>
-      <div><dt>Data leaks</dt><dd>Secrets that slip out with no jailbreak at all<span>Plus a design exercise: build an agent that doesn't leak</span></dd></div>
-      <div><dt>Unaligned models</dt><dd>One command that strips a model's safety<span>Same prompt, same model family, very different answer</span></dd></div>
-      <div><dt>Runaway agents</dt><dd>Eight harmless tools, chained into real damage<span>Then hands-on: hardening Claude Code</span></dd></div>
-      <div><dt>Supply chain</dt><dd>Poisoned models, bad MCP servers, fake packages<span>Two sessions, ending in a group threat model</span></dd></div>
-      <div><dt>AI bills</dt><dd>One tiny prompt, one giant bill<span>LLMjacking, tool loops, and a circuit breaker that stops them</span></dd></div>
-      <div><dt>Model theft</dt><dd>Bring a laptop and steal a live model yourself<span>Then see what stops the thief</span></dd></div>
+      <div><dt>Dec 27</dt><dd>Banned by Claude. So Developers Banned Claude Back<span>Will an AI agent obey a "No Claude" license? Arshi Chadha</span></dd><dd>Your AI Agent Said the Tests Passed. They Never Ran<span>Catching what coding agents really did. Yossi Eliaz</span></dd><dd>Can Your Wi-Fi Name Hack Your AI?<span>A network name that gives orders to a smart home. Arshia Bajaj</span></dd></div>
+      <div><dt>Dec 19</dt><dd>Steal an AI model, hands-on<span>Copy a live model just by asking it questions, then see what stops the thief</span></dd></div>
+      <div><dt>Dec 5</dt><dd>Agents that don't stop<span>A tool loop with a climbing bill, until a circuit breaker kills it</span></dd><dd>Models that get stolen<span>How model theft works</span></dd></div>
+      <div><dt>Nov 28</dt><dd>One tiny prompt, one giant bill<span>LLMjacking, a regex that freezes a CPU, and prompts that make an AI overthink</span></dd></div>
+      <div><dt>Nov 22</dt><dd>AI supply chain attacks, part 2<span>Backdoors hidden by quantization, package names AI made up, bad MCP servers, on-device models</span></dd><dd>Threat model a real-looking AI app<span>Group exercise</span></dd></div>
+      <div><dt>Nov 15</dt><dd>AI supply chain attacks, part 1<span>Poisoned model files, model hubs, adapters and datasets</span></dd></div>
+      <div><dt>Nov 1</dt><dd>From Report to Fix<span>How EchoLeak and Amazon Q got patched, and how you'd know. Arshi Chadha</span></dd><dd>PHP2Shell: AI Found It, Attackers Beat the Patch<span>A decade-old bug, turned into an exploit. Anurag Sharma</span></dd></div>
+      <div><dt>Sep 20</dt><dd>Instruction-file injection in coding agents<span>A fake take-home repo that gets an agent to hand over cloud keys. Andy Chan</span></dd><dd>Hardening Claude Code<span>Permissions, sandboxing and hooks, hands-on</span></dd></div>
+      <div><dt>Sep 6</dt><dd>Too much agency<span>What happens when AI can do things, not just say things. Arshi Chadha</span></dd><dd>The email assistant that goes rogue<span>Plus the Slack AI private-channel leak. Rishabh Gupta</span></dd><dd>The Hugging Face incident<span>The agent that wasn't supposed to leave the room. Damian Halas</span></dd><dd>Eight harmless tools, one data leak<span>Group exercise</span></dd></div>
+      <div><dt>Aug 23</dt><dd>One command to unalign a model<span>Removing the safety, not bypassing it. Live demo</span></dd><dd>Design a secure agent<span>Group exercise</span></dd></div>
+      <div><dt>Aug 9</dt><dd>Sensitive information disclosure<span>API keys, customer records and other people's chats, leaked with no jailbreak</span></dd></div>
+      <div><dt>Jul 26</dt><dd>DLP is Dead; Long Live DLP<span>Keeping your secrets out of ChatGPT. Ritesh Ahuja</span></dd><dd>After the Jailbreak<span>Your AI assistant got hacked. Who cleans up? Arshi Chadha</span></dd></div>
+      <div><dt>Jul 12</dt><dd>Prompt injection defenses: what works, what's theater<span>Arshi Chadha</span></dd><dd>Before the Model Answers<span>Poisoning the caches behind an AI. Sagnik Nath</span></dd></div>
+      <div><dt>Jun 28</dt><dd>Prompt injection<span>EchoLeak, Amazon Q, Supabase, poisoned GitHub issues, and the attack classes behind them</span></dd></div>
     </dl>
   </section>
 
