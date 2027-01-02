@@ -1,0 +1,2 @@
+gemma3:4b
+# exact copy used in all tests, Ollama digest 68ceab7e468a, 4-bit (Q4_K_M), 3.4 GB. Online twin: google/gemma-3-4b-it

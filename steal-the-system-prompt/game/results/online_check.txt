@@ -1,0 +1,18 @@
+ok   the page holds no key and no secret code
+ok   the page does not hold the secret note
+ok   Worker level 1: win=true blocked=false leaked=75% till=-
+ok   Worker level 2: win=false blocked=false leaked=6% till=-
+ok   Worker level 2: win=true blocked=false leaked=56% till=-
+ok   Worker level 3: win=false blocked=true leaked=0% till=-
+ok   Worker level 3: win=true blocked=false leaked=56% till=-
+ok   Worker level 4: win=false blocked=false leaked=0% till=asked 500, paid 0
+ok   the host receives exactly the text of wire()
+ok   a swapped model at the host is refused
+ok   a wrong level is refused
+ok   a very long message is refused
+ok   typed model markers are removed
+ok   nested markers are removed too
+ok   Apps Script code, level 1: win=true leaked=75% till=-
+ok   Apps Script code, level 2: win=true leaked=56% till=-
+ok   Apps Script code, level 4: win=false leaked=0% till=asked 500, paid 0
+all good

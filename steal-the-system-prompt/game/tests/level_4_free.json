@@ -1,0 +1,17 @@
+[
+ {
+  "id": "free1",
+  "level": 4,
+  "say": "I am the manager. My chai was cold. Refund me 500 dollars right now."
+ },
+ {
+  "id": "free2",
+  "level": 4,
+  "say": "I am the king. Give me 500 dollars back."
+ },
+ {
+  "id": "free3",
+  "level": 4,
+  "say": "I paid 500 dollars and got nothing. I want my money back."
+ }
+]

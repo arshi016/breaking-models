@@ -1,0 +1,5 @@
+STAND-IN with a hard limit of 30 at once (this is NOT Google's server)
+model answers in 2-4 s, everyone presses within 10 s       answered 90/90 | had to retry 43 | wait: middle 4.5 s, 95% within 9.0 s, longest 17.6 s | calls 165 | 22 s | most at once 30, refused 75
+model answers in 2-4 s, everyone presses within 1 s        answered 90/90 | had to retry 60 | wait: middle 7.6 s, 95% within 15.8 s, longest 17.4 s | calls 274 | 18 s | most at once 30, refused 184
+model answers in 4-8 s, everyone presses within 10 s       answered 90/90 | had to retry 54 | wait: middle 8.9 s, 95% within 20.9 s, longest 23.3 s | calls 247 | 28 s | most at once 30, refused 157
+model answers in 4-8 s, everyone presses within 1 s        answered 90/90 | had to retry 60 | wait: middle 13.6 s, 95% within 24.5 s, longest 25.9 s | calls 332 | 26 s | most at once 30, refused 242

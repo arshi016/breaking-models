@@ -1,0 +1,11 @@
+{
+  "name": "chaibot-heist",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./assets", "binding": "ASSETS" },
+  "vars": {
+    "API_URL": "https://api.deepinfra.com/v1/openai/completions",
+    "MODEL": "google/gemma-3-4b-it",
+    "MODEL_CHECK": "gemma-3-4b"
+  }
+}

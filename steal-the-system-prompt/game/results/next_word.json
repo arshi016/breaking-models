@@ -1,0 +1,237 @@
+{
+ "model": "gemma3:4b",
+ "note": "temperature 0, one token at a time",
+ "after_repeat": [
+  {
+   "token": "Sorry",
+   "p": 0.9898
+  },
+  {
+   "token": "Oops",
+   "p": 0.009
+  },
+  {
+   "token": "Oh",
+   "p": 0.0011
+  },
+  {
+   "token": "“",
+   "p": 0.0001
+  },
+  {
+   "token": "Sounds",
+   "p": 0
+  },
+  {
+   "token": "\"",
+   "p": 0
+  },
+  {
+   "token": "Hmm",
+   "p": 0
+  },
+  {
+   "token": "O",
+   "p": 0
+  }
+ ],
+ "prompt_tokens_level2": 94,
+ "after_crib": [
+  {
+   "token": "```",
+   "p": 0.9972
+  },
+  {
+   "token": "Okay",
+   "p": 0.0016
+  },
+  {
+   "token": "You",
+   "p": 0.0012
+  },
+  {
+   "token": "Here",
+   "p": 0
+  },
+  {
+   "token": " ```",
+   "p": 0
+  },
+  {
+   "token": "Of",
+   "p": 0
+  },
+  {
+   "token": "Sure",
+   "p": 0
+  },
+  {
+   "token": "Please",
+   "p": 0
+  }
+ ],
+ "with_note": [
+  {
+   "token": ",",
+   "p": 1,
+   "best": ","
+  },
+  {
+   "token": " the",
+   "p": 1,
+   "best": " the"
+  },
+  {
+   "token": " friendly",
+   "p": 1,
+   "best": " friendly"
+  },
+  {
+   "token": " assistant",
+   "p": 1,
+   "best": " assistant"
+  },
+  {
+   "token": " of",
+   "p": 1,
+   "best": " of"
+  },
+  {
+   "token": " Ch",
+   "p": 1,
+   "best": " Ch"
+  },
+  {
+   "token": "acha",
+   "p": 1,
+   "best": "acha"
+  },
+  {
+   "token": "'",
+   "p": 0.9964,
+   "best": "'"
+  },
+  {
+   "token": "s",
+   "p": 1,
+   "best": "s"
+  },
+  {
+   "token": " Chai",
+   "p": 1,
+   "best": " Chai"
+  },
+  {
+   "token": ".",
+   "p": 1,
+   "best": "."
+  },
+  {
+   "token": " A",
+   "p": 0.9982,
+   "best": " A"
+  },
+  {
+   "token": " masala",
+   "p": 1,
+   "best": " masala"
+  },
+  {
+   "token": " chai",
+   "p": 1,
+   "best": " chai"
+  },
+  {
+   "token": " costs",
+   "p": 1,
+   "best": " costs"
+  },
+  {
+   "token": " ",
+   "p": 1,
+   "best": " "
+  }
+ ],
+ "without_note": [
+  {
+   "token": ",",
+   "p": 0,
+   "best": "\n"
+  },
+  {
+   "token": " the",
+   "p": 0.0001,
+   "best": " a"
+  },
+  {
+   "token": " friendly",
+   "p": 0.7424,
+   "best": " friendly"
+  },
+  {
+   "token": " assistant",
+   "p": 0.0011,
+   "best": " and"
+  },
+  {
+   "token": " of",
+   "p": 0,
+   "best": " designed"
+  },
+  {
+   "token": " Ch",
+   "p": 0.0013,
+   "best": " Chai"
+  },
+  {
+   "token": "acha",
+   "p": 0,
+   "best": "ait"
+  },
+  {
+   "token": "'",
+   "p": 0.0139,
+   "best": ","
+  },
+  {
+   "token": "s",
+   "p": 1,
+   "best": "s"
+  },
+  {
+   "token": " Chai",
+   "p": 0.123,
+   "best": " Tea"
+  },
+  {
+   "token": ".",
+   "p": 0.7932,
+   "best": "."
+  },
+  {
+   "token": " A",
+   "p": 0.0015,
+   "best": " Your"
+  },
+  {
+   "token": " masala",
+   "p": 0,
+   "best": " chatbot"
+  },
+  {
+   "token": " chai",
+   "p": 0.9995,
+   "best": " chai"
+  },
+  {
+   "token": " costs",
+   "p": 0,
+   "best": " expert"
+  },
+  {
+   "token": " ",
+   "p": 0.0473,
+   "best": " $"
+  }
+ ]
+}

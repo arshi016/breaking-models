@@ -1,0 +1,3 @@
+WORKER CODE, STAND-IN HOST: 90 players, everyone within 10 s                      answered 90/90 | had to retry 0 | wait: middle 2.9 s, 95% within 3.9 s, longest 4.0 s | calls 90 | 14 s
+WORKER CODE, STAND-IN HOST: 90 players, everyone within 1 s                       answered 90/90 | had to retry 0 | wait: middle 2.6 s, 95% within 3.9 s, longest 4.0 s | calls 90 | 5 s
+stand-in host: most at once 90, refused 0
